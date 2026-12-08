@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>鉄道ダイヤビューア</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script src="https://cloudflare.com"></script>
+<style>
+:root{--bg:#f4f5f7;--fg:#1c1e21;--bar:#fff;--bd:#d0d4da;--ac:#1a73e8;--cv:#e9ebee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8eaed;--bar:#1f2226;--bd:#3a3f46;--ac:#8ab4f8;--cv:#0f1113}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8eaed;--bar:#1f2226;--bd:#3a3f46;--ac:#8ab4f8;--cv:#0f1113}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+#bar,.panel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;background:var(--bar);border-bottom:1px solid var(--bd);z-index:10}
+.panel[hidden],#pdfbar[hidden]{display:none}
+button,.btn{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;cursor:pointer;user-select:none;touch-action:manipulation}
+button:active,.btn:active{opacity:0.7}
+button.on{border-color:var(--ac);background:rgba(26,115,232,0.12);color:var(--ac);font-weight:600}
+input[type=time],input[type=number]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 8px}
+input[type=range]{width:140px;height:28px;vertical-align:middle}
+#now{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600;font-size:15px}
+#wrap{flex:1;position:relative;min-height:0;background:var(--cv);overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#msg{position:absolute;left:50%;top:48px;transform:translateX(-50%);max-width:90%;padding:10px 14px;border-radius:10px;background:var(--bar);border:1px solid var(--bd);box-shadow:0 4px 12px rgba(0,0,0,0.15);pointer-events:none;z-index:5;text-align:center}
+#msg[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="bar">
+  <label class="btn">📂 開く<input id="file" type="file" accept="image/*,.pdf,application/pdf" hidden></label>
+  <button id="bSt">🚉 駅名欄を囲う</button>
+  <button id="bCal">🕒 時刻校正</button>
+  <button id="bFix">📐 傾き・縮尺</button>
+  <button id="bFit">全体表示</button>
+  <span id="now"></span>
+</div>
+
+<div id="pdfbar" class="panel" hidden>
+  PDFページ <button id="pgPrev">◀</button> <input id="pg" type="number" min="1" value="1" style="width:60px;text-align:center"> / <span id="pgN">1</span> <button id="pgNext">▶</button>
+</div>
+
+<div id="pSt" class="panel" hidden>
+  <button id="stSel" class="on">範囲をドラッグして囲う</button>
+  <button id="stClear">駅名固定を解除</button>
+  <small>ダイヤ上の「駅名が並んでいる縦列」を指やマウスで四角く囲うと、左端に固定表示されます。</small>
+</div>
+
+<div id="pCal" class="panel" hidden>
+  <div>基準1 <input id="t0" type="time" value="06:00"> <button data-i="0" class="calBtn">位置を指定</button> <span id="s0">未設定</span></div>
+  <div>基準2 <input id="t1" type="time" value="22:00"> <button data-i="1" class="calBtn">位置を指定</button> <span id="s1">未設定</span></div>
+  <small>「位置を指定」を押した後、ダイヤの時刻線の上をタップしてください。</small>
+</div>
+
+<div id="pFix" class="panel" hidden>
+  <label>傾き <input id="rot" type="range" min="-5" max="5" step="0.05" value="0"> <span id="rv">0.00°</span></label>
+  <label>横倍率 <input id="sx" type="range" min="0.7" max="1.3" step="0.005" value="1"> <span id="xv">1.000</span></label>
+  <label>縦倍率 <input id="sy" type="range" min="0.7" max="1.3" step="0.005" value="1"> <span id="yv">1.000</span></label>
+  <button id="fixReset">リセット</button>
+</div>
+
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="msg">「📂 開く」から、ダイヤの写真かPDFを選んでください。</div>
+</div>
+
+<script>
+(()=>{
+const WORKER_URL='https://cloudflare.com';
+let workerReady=false;
+
+// file:// 環境でもWorkerエラーで止まらないようBlob URLを生成して設定
+async function initPdfWorker(){
+  if(workerReady||!window.pdfjsLib)return;
+  try{
+    const res=await fetch(WORKER_URL);
+    const code=await res.text();
+    const blob=new Blob([code],{type:'application/javascript'});
+    pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(blob);
+    workerReady=true;
+  }catch(e){
+    // fetchが失敗した場合は通常URLをセット（PDF.jsが自動でメインスレッド処理にフォールバックする）
+    pdfjsLib.GlobalWorkerOptions.workerSrc=WORKER_URL;
+    workerReady=true;
+  }
+}
+
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+let img=null,iw=0,ih=0;
+let zoom=1,px=0,py=0;
+let rot=0,sx=1,sy=1;
+let cal=[null,null],hy=0,calIdx=-1;
+let stBox=null;
+let stMode=false,dragBox=null;
+let sig='',dpr=1,pdf=null,TH=32,C={};
+
+const store={
+  get(k,d){try{const v=localStorage.getItem('tdv2_'+k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('tdv2_'+k,JSON.stringify(v))}catch(e){}}
+};
+
+function save(){
+  if(sig)store.set('s_'+sig,{rot,sx,sy,cal,hy,stBox,t:[$('t0').value,$('t1').value]});
+}
+function say(t){
+  const m=$('msg');
+  if(t){m.textContent=t;m.hidden=false;}else{m.hidden=true;}
+}
+function mins(v){
+  const a=(v||'0:0').split(':');
+  return (+a[0])*60+(+a[1]);
+}
+function nowMins(){
+  const d=new Date();
+  return d.getHours()*60+d.getMinutes()+d.getSeconds()/60;
+}
+function timeU(m){
+  if(cal[0]==null||cal[1]==null)return null;
+  const t0=mins($('t0').value),t1=mins($('t1').value);
+  if(t0===t1)return null;
+  if(m<Math.min(t0,t1)-60)m+=1440;
+  return cal[0]+(m-t0)*(cal[1]-cal[0])/(t1-t0);
+}
+function getLW(){
+  if(!stBox)return 0;
+  return Math.max(40,Math.min(cv.width/dpr*0.45,Math.abs(stBox.u1-stBox.u0)*zoom));
+}
+
+function size(){
+  const r=cv.getBoundingClientRect();
+  const s=getComputedStyle(document.documentElement);
+  C={bg:s.getPropertyValue('--bar').trim(),fg:s.getPropertyValue('--fg').trim(),bd:s.getPropertyValue('--bd').trim()};
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=Math.round(r.width*dpr);
+  cv.height=Math.round(r.height*dpr);
+  draw();
+}
+
+function line(a,b,c,d){ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();}
+
+function drawImgLayer(){
+  ctx.save();
+  ctx.rotate(rot*Math.PI/180);
+  ctx.scale(sx,sy);
+  ctx.drawImage(img,-iw/2,-ih/2);
+  ctx.restore();
+}
+
+function draw(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(!img)return;
+
+  const W=cv.width/dpr,H=cv.height/dpr;
+  const LW=getLW();
+
+  ctx.save();
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.beginPath();ctx.rect(LW,TH,W-LW,H-TH);ctx.clip();
+
+  ctx.setTransform(dpr*zoom,0,0,dpr*zoom,dpr*px,dpr*py);
+  drawImgLayer();
+
+  const u0=(LW-px)/zoom,u1=(W-px)/zoom,v0=(TH-py)/zoom,v1=(H-py)/zoom;
+
+  if(!$('pCal').hidden){
+    ctx.strokeStyle='#e8590c';
+    ctx.lineWidth=2.5/zoom;
+    ctx.setLineDash([8/zoom,6/zoom]);
+    cal.forEach(c=>{if(c!=null)line(c,v0,c,v1);});
+    ctx.setLineDash([]);
+  }
+
+  const curM=nowMins();
+  const u=timeU(curM);
+  if(u!=null){
+    ctx.strokeStyle='#16a34a';
+    ctx.lineWidth=3/zoom;
+    line(u,v0,u,v1);
+  }
+
+  if(hy!=null){
+    ctx.strokeStyle='#1d6bf3';
+    ctx.lineWidth=2.5/zoom;
+    line(u0,hy,u1,hy);
+    ctx.fillStyle='#1d6bf3';
+    ctx.beginPath();
+    ctx.arc(u0+22/zoom,hy,12/zoom,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  const box=dragBox||stBox;
+  if(box && (!$('pSt').hidden || dragBox)){
+    const bx=Math.min(box.u0,box.u1),by=Math.min(box.v0,box.v1);
+    const bw=Math.abs(box.u1-box.u0),bh=Math.abs(box.v1-box.v0);
+    ctx.strokeStyle='#9333ea';
+    ctx.fillStyle='rgba(147,51,234,0.15)';
+    ctx.lineWidth=2/zoom;
+    ctx.fillRect(bx,by,bw,bh);
+    ctx.strokeRect(bx,by,bw,bh);
+  }
+  ctx.restore();
+
+  if(stBox && LW>0){
+    ctx.save();
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle=C.bg;
+    ctx.fillRect(0,TH,LW,H-TH);
+    ctx.beginPath();ctx.rect(0,TH,LW,H-TH);ctx.clip();
+
+    const bx=Math.min(stBox.u0,stBox.u1);
+    const bw=Math.abs(stBox.u1-stBox.u0);
+    const scaleX=LW/bw;
+    ctx.setTransform(dpr*scaleX,0,0,dpr*zoom,-dpr*bx*scaleX,dpr*py);
+    drawImgLayer();
+
+    if(hy!=null){
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const screenHy=py+zoom*hy;
+      ctx.strokeStyle='#1d6bf3';
+      ctx.lineWidth=2.5;
+      line(0,screenHy,LW,screenHy);
+    }
+    ctx.restore();
+  }
+
+  rulers(W,H,LW,u,curM);
+}
+
+function rulers(W,H,LW,u,curM){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.font='12px system-ui,sans-serif';
+  ctx.textBaseline='middle';
+
+  ctx.fillStyle=C.bg;
+  ctx.fillRect(0,0,W,TH);
+  ctx.strokeStyle=C.bd;
+  ctx.lineWidth=1;
+  line(0,TH,W,TH);
+  if(LW>0){
+    ctx.lineWidth=2;
+    line(LW,0,LW,H);
+    ctx.fillStyle=C.fg;
+    ctx.textAlign='center';
+    ctx.fillText('駅名(固定)',LW/2,TH/2);
+  }
+
+  ctx.save();
+  ctx.beginPath();ctx.rect(LW,0,W-LW,TH);ctx.clip();
+  const t0=mins($('t0').value),t1=mins($('t1').value);
+  const k=(cal[0]==null||cal[1]==null)?0:(cal[1]-cal[0])/(t1-t0);
+
+  if(!k||!isFinite(k)){
+    ctx.fillStyle=C.fg;ctx.textAlign='left';
+    ctx.fillText('「時刻校正」で2箇所の時刻線を指定すると現在時刻線が出ます',LW+10,TH/2);
+  }else{
+    const a=t0+((LW-px)/zoom-cal[0])/k,b=t0+((W-px)/zoom-cal[0])/k;
+    const lo=Math.min(a,b),hi=Math.max(a,b);
+    const step=[1,2,5,10,15,30,60,120,240].find(s=>s*Math.abs(k)*zoom>=52)||240;
+    ctx.fillStyle=C.fg;ctx.strokeStyle=C.fg;ctx.textAlign='center';
+    for(let m=Math.ceil(lo/step)*step;m<=hi;m+=step){
+      const x=px+zoom*(cal[0]+(m-t0)*k);
+      line(x,TH-7,x,TH);
+      const mm=((m%1440)+1440)%1440;
+      ctx.fillText(Math.floor(mm/60)+':'+String(mm%60).padStart(2,'0'),x,TH/2-3);
+    }
+    if(u!=null){
+      const x=px+zoom*u;
+      ctx.fillStyle='#16a34a';
+      ctx.beginPath();ctx.moveTo(x-7,TH-10);ctx.lineTo(x+7,TH-10);ctx.lineTo(x,TH);ctx.fill();
+      const hh=String(Math.floor(curM/60)).padStart(2,'0');
+      const mi=String(Math.floor(curM%60)).padStart(2,'0');
+ctx.fillRect(x-22,2,44,16);
+ctx.fillStyle='#fff';
+ctx.font='bold 11px system-ui,sans-serif';
+ctx.fillText(hh+':'+mi,x,10);
+}
+}
+ctx.restore();
+}
+function fit(){
+if(!img)return;
+const r=cv.getBoundingClientRect();
+const LW=getLW();
+const vw=r.width-LW,vh=r.height-TH;
+zoom=Math.min(vw/iw,vh/ih);
+px=LW+vw/2;
+py=TH+vh/2;
+draw();
+}
+function zoomAt(x,y,f){
+const nz=Math.min(12,Math.max(0.05,zoomf));
+px=x-(x-px)(nz/zoom);
+py=y-(y-py)*(nz/zoom);
+zoom=nz;
+draw();
+}
+function syncUi(){
+$('rot').value=rot;$('sx').value=sx;$('sy').value=sy;
+$('rv').textContent=rot.toFixed(2)+'°';
+$('xv').textContent=sx.toFixed(3);
+$('yv').textContent=sy.toFixed(3);
+[0,1].forEach(i=>$('s'+i).textContent=cal[i]==null?'未設定':'設定済み');
+}
+function setImg(im){
+img=im;iw=im.naturalWidth||im.width;ih=im.naturalHeight||im.height;
+const s=store.get('s_'+sig,null);
+rot=s?s.rot:0;sx=s?s.sx:1;sy=s?s.sy:1;
+cal=s?s.cal:[null,null];
+hy=s&&s.hy!=null?s.hy:0;
+stBox=s&&s.stBox?s.stBox:null;
+if(s&&s.t){$('t0').value=s.t[0];$('t1').value=s.t[1];}
+syncUi();
+say('');
+fit();
+}
+async function renderPdfPage(num){
+if(!pdf)return;
+try{
+num=Math.max(1,Math.min(pdf.numPages,num));
+$('pg').value=num;
+say('PDFを描画中...');
+const page=await pdf.getPage(num);
+// メモリ不足を防ぐため、長辺が最大4096px以内に収まるようスケールを自動調整
+const baseVp=page.getViewport({scale:1});
+const maxDim=Math.max(baseVp.width,baseVp.height);
+const scale=Math.min(2.5, 4096/maxDim);
+const vp=page.getViewport({scale});
+const off=document.createElement('canvas');
+off.width=Math.round(vp.width);
+off.height=Math.round(vp.height);
+await page.render({canvasContext:off.getContext('2d'),viewport:vp}).promise;
+sig=pdf._sig+'_p'+num;
+setImg(off);
+}catch(err){
+say('PDFのページ描画エラー: '+err.message);
+}
+}
+$('file').addEventListener('change',async e=>{
+const f=e.target.files[0];
+if(!f)return;
+const baseSig=f.name+'_'+f.size;
+const isPdf=f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf');
+try{
+if(isPdf){
+if(!window.pdfjsLib){
+say('PDFライブラリの読み込みに失敗しました。ネットに接続した状態でページを再読み込みしてください。');
+return;
+}
+say('PDFを解析中...');
+await initPdfWorker();
+const buf=await f.arrayBuffer();
+const loadingTask=pdfjsLib.getDocument({
+data:new Uint8Array(buf),
+cMapUrl:'cloudflare.com',
+cMapPacked:true
+});
+pdf=await loadingTask.promise;
+pdf._sig=baseSig;
+$('pgN').textContent=pdf.numPages;
+$('pdfbar').hidden=false;
+await renderPdfPage(1);
+}else{
+pdf=null;$('pdfbar').hidden=true;
+say('画像を読み込み中...');
+const url=URL.createObjectURL(f);
+const im=new Image();
+im.onload=()=>{sig=baseSig;setImg(im);};
+im.onerror=()=>say('画像の読み込みに失敗しました。');
+im.src=url;
+}
+}catch(err){
+say('読み込み失敗: '+(err&&err.message?err.message:err));
+}finally{
+e.target.value='';
+}
+});
+$('pg').addEventListener('change',e=>renderPdfPage(+e.target.value));
+$('pgPrev').addEventListener('click',()=>renderPdfPage((+$('pg').value)-1));
+$('pgNext').addEventListener('click',()=>renderPdfPage((+$('pg').value)+1));
+function togglePanel(btnId,panelId){
+const p=$(panelId),b=$(btnId);
+const willOpen=p.hidden;
+['pCal','pFix','pSt'].forEach(id=>$(id).hidden=true);
+['bCal','bFix','bSt'].forEach(id=>$(id).classList.remove('on'));
+calIdx=-1;stMode=false;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.remove('on'));
+if(willOpen){
+p.hidden=false;b.classList.add('on');
+if(panelId==='pSt')stMode=true;
+}
+draw();
+}
+$('bCal').addEventListener('click',()=>togglePanel('bCal','pCal'));
+$('bFix').addEventListener('click',()=>togglePanel('bFix','pFix'));
+$('bSt').addEventListener('click',()=>togglePanel('bSt','pSt'));
+$('bFit').addEventListener('click',fit);
+$('stSel').addEventListener('click',()=>{stMode=true;$('stSel').classList.add('on');say('ダイヤ上の駅名列をドラッグして囲ってください');});
+$('stClear').addEventListener('click',()=>{stBox=null;save();fit();});
+document.querySelectorAll('.calBtn').forEach(btn=>{
+btn.addEventListener('click',()=>{
+calIdx=+btn.dataset.i;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.remove('on'));
+btn.classList.add('on');
+say(基準${calIdx+1}（${$('t'+calIdx).value}）の縦線の上をタップしてください);
+});
+});
+['t0','t1'].forEach(id=>$(id).addEventListener('change',()=>{save();draw();}));
+['rot','sx','sy'].forEach(id=>{
+$(id).addEventListener('input',()=>{
+rot=+$('rot').value;sx=+$('sx').value;sy=+$('sy').value;
+syncUi();save();draw();
+});
+});
+$('fixReset').addEventListener('click',()=>{rot=0;sx=1;sy=1;syncUi();save();draw();});
+const pts=new Map();
+let mode='pan',lastPt=null,lastPinch=null;
+function toLogical(clientX,clientY){
+const r=cv.getBoundingClientRect();
+const x=clientX-r.left,y=clientY-r.top;
+return {x,y,u:(x-px)/zoom,v:(y-py)/zoom};
+}
+cv.addEventListener('pointerdown',e=>{
+if(!img)return;
+cv.setPointerCapture(e.pointerId);
+const p=toLogical(e.clientX,e.clientY);
+pts.set(e.pointerId,p);
+if(calIdx>=0 && pts.size===1){
+cal[calIdx]=p.u;
+calIdx=-1;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.remove('on'));
+syncUi();save();say('');draw();
+return;
+}
+if(stMode && pts.size===1){
+mode='box';
+dragBox={u0:p.u,v0:p.v,u1:p.u,v1:p.v};
+draw();
+return;
+}
+const screenHy=py+zoom*hy;
+if(pts.size===1 && Math.abs(p.y-screenHy)<24){
+mode='hy';
+return;
+}
+if(pts.size===1){
+mode='pan';
+lastPt={x:p.x,y:p.y};
+}else if(pts.size===2){
+mode='pinch';
+const arr=[...pts.values()];
+lastPinch={
+dist:Math.hypot(arr[1].x-arr[0].x,arr[1].y-arr[0].y),
+cx:(arr[0].x+arr[1].x)/2,
+cy:(arr[0].y+arr[1].y)/2
+};
+}
+});
+cv.addEventListener('pointermove',e=>{
+if(!pts.has(e.pointerId)||!img)return;
+const p=toLogical(e.clientX,e.clientY);
+pts.set(e.pointerId,p);
+if(mode==='box' && dragBox){
+dragBox.u1=p.u;dragBox.v1=p.v;
+draw();
+}else if(mode==='hy'){
+hy=p.v;
+draw();
+}else if(mode==='pan' && pts.size===1 && lastPt){
+px+=p.x-lastPt.x;
+py+=p.y-lastPt.y;
+lastPt={x:p.x,y:p.y};
+draw();
+}else if(mode==='pinch' && pts.size===2 && lastPinch){
+const arr=[...pts.values()];
+const dist=Math.hypot(arr[1].x-arr[0].x,arr[1].y-arr[0].y);
+const cx=(arr[0].x+arr[1].x)/2,cy=(arr[0].y+arr[1].y)/2;
+px+=cx-lastPinch.cx;
+py+=cy-lastPinch.cy;
+if(lastPinch.dist>10)zoomAt(cx,cy,dist/lastPinch.dist);
+lastPinch={dist,cx,cy};
+}
+});
+function endPtr(e){
+if(mode==='box' && dragBox){
+if(Math.abs(dragBox.u1-dragBox.u0)>5 && Math.abs(dragBox.v1-dragBox.v0)>5){
+stBox={...dragBox};
+stMode=false;
+$('pSt').hidden=true;
+$('bSt').classList.remove('on');
+say('');
+save();
+}
+dragBox=null;
+draw();
+}else if(mode==='hy'){
+save();
+}
+pts.delete(e.pointerId);
+if(pts.size===0){mode='pan';lastPt=null;lastPinch=null;}
+}
+cv.addEventListener('pointerup',endPtr);
+cv.addEventListener('pointercancel',endPtr);
+cv.addEventListener('wheel',e=>{
+e.preventDefault();
+if(!img)return;
+const r=cv.getBoundingClientRect();
+zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.15:0.87);
+},{passive:false});
+let tick=0;
+function updateClock(){
+const d=new Date();
+$('now').textContent=d.toTimeString().slice(0,5);
+if(++tick%15===0 && img)draw();
+}
+setInterval(updateClock,1000);
+updateClock();
+window.addEventListener('resize',size);
+size();
+})();
+
