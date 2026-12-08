@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>鉄道ダイヤビューア</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<script src="https://cloudflare.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
 :root{--bg:#f4f5f7;--fg:#1c1e21;--bar:#fff;--bd:#d0d4da;--ac:#1a73e8;--cv:#e9ebee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8eaed;--bar:#1f2226;--bd:#3a3f46;--ac:#8ab4f8;--cv:#0f1113}}
@@ -66,10 +66,19 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 
 <script>
 (()=>{
-const WORKER_URL='https://cloudflare.com';
+const WORKER_URL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 let workerReady=false;
 
 // file:// 環境でもWorkerエラーで止まらないようBlob URLを生成して設定
+function loadPdfJs(){
+  return new Promise((ok,ng)=>{
+    const sc=document.createElement('script');
+    sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload=()=>window.pdfjsLib?ok():ng(new Error('PDFライブラリを初期化できませんでした。'));
+    sc.onerror=()=>ng(new Error('PDFライブラリを読み込めませんでした。ネット接続を確認してください。'));
+    document.head.appendChild(sc);
+  });
+}
 async function initPdfWorker(){
   if(workerReady||!window.pdfjsLib)return;
   try{
@@ -112,9 +121,10 @@ function mins(v){
   const a=(v||'0:0').split(':');
   return (+a[0])*60+(+a[1]);
 }
+function calMsg(){return (calIdx===0?'①':'②')+' ダイヤの '+$('t'+calIdx).value+' の縦線の上をタップしてください(時刻は上の欄で変更できます)';}
 function nowMins(){
   const d=new Date();
-  return d.getHours()*60+d.getMinutes()+d.getSeconds()/60;
+  return Math.floor((d.getHours()*60+d.getMinutes())/5)*5;
 }
 function timeU(m){
   if(cal[0]==null||cal[1]==null)return null;
@@ -283,16 +293,19 @@ ctx.restore();
 function fit(){
 if(!img)return;
 const r=cv.getBoundingClientRect();
-const LW=getLW();
-const vw=r.width-LW,vh=r.height-TH;
-zoom=Math.min(vw/iw,vh/ih);
-px=LW+vw/2;
+let LW=getLW();
+const vh=r.height-TH;
+zoom=Math.min((r.width-LW)/iw,vh/ih);
+LW=getLW();
+zoom=Math.min((r.width-LW)/iw,vh/ih);
+LW=getLW();
+px=LW+(r.width-LW)/2;
 py=TH+vh/2;
 draw();
 }
 function zoomAt(x,y,f){
-const nz=Math.min(12,Math.max(0.05,zoomf));
-px=x-(x-px)(nz/zoom);
+const nz=Math.min(12,Math.max(0.05,zoom*f));
+px=x-(x-px)*(nz/zoom);
 py=y-(y-py)*(nz/zoom);
 zoom=nz;
 draw();
@@ -313,8 +326,18 @@ hy=s&&s.hy!=null?s.hy:0;
 stBox=s&&s.stBox?s.stBox:null;
 if(s&&s.t){$('t0').value=s.t[0];$('t1').value=s.t[1];}
 syncUi();
-say('');
+const need=cal[0]==null||cal[1]==null;
+if(need){
+['pFix','pSt'].forEach(id=>$(id).hidden=true);
+['bFix','bSt'].forEach(id=>$(id).classList.remove('on'));
+stMode=false;
+$('pCal').hidden=false;$('bCal').classList.add('on');
+calIdx=cal[0]==null?0:1;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.toggle('on',+x.dataset.i===calIdx));
+size();
+}
 fit();
+say(need?calMsg():'');
 }
 async function renderPdfPage(num){
 if(!pdf)return;
@@ -346,15 +369,15 @@ const isPdf=f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf');
 try{
 if(isPdf){
 if(!window.pdfjsLib){
-say('PDFライブラリの読み込みに失敗しました。ネットに接続した状態でページを再読み込みしてください。');
-return;
+say('PDFライブラリを読み込み中...');
+await loadPdfJs();
 }
 say('PDFを解析中...');
 await initPdfWorker();
 const buf=await f.arrayBuffer();
 const loadingTask=pdfjsLib.getDocument({
 data:new Uint8Array(buf),
-cMapUrl:'cloudflare.com',
+cMapUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
 cMapPacked:true
 });
 pdf=await loadingTask.promise;
@@ -404,7 +427,7 @@ btn.addEventListener('click',()=>{
 calIdx=+btn.dataset.i;
 document.querySelectorAll('.calBtn').forEach(x=>x.classList.remove('on'));
 btn.classList.add('on');
-say(基準${calIdx+1}（${$('t'+calIdx).value}）の縦線の上をタップしてください);
+say(calMsg());
 });
 });
 ['t0','t1'].forEach(id=>$(id).addEventListener('change',()=>{save();draw();}));
@@ -428,10 +451,11 @@ cv.setPointerCapture(e.pointerId);
 const p=toLogical(e.clientX,e.clientY);
 pts.set(e.pointerId,p);
 if(calIdx>=0 && pts.size===1){
+if(p.x<getLW()||p.y<TH)return;
 cal[calIdx]=p.u;
-calIdx=-1;
-document.querySelectorAll('.calBtn').forEach(x=>x.classList.remove('on'));
-syncUi();save();say('');draw();
+calIdx=(calIdx===0&&cal[1]==null)?1:-1;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.toggle('on',+x.dataset.i===calIdx));
+syncUi();save();say(calIdx>=0?calMsg():'');draw();
 return;
 }
 if(stMode && pts.size===1){
@@ -509,15 +533,21 @@ if(!img)return;
 const r=cv.getBoundingClientRect();
 zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.15:0.87);
 },{passive:false});
-let tick=0;
+let lastB=-1;
 function updateClock(){
 const d=new Date();
 $('now').textContent=d.toTimeString().slice(0,5);
-if(++tick%15===0 && img)draw();
+const b=nowMins();
+if(b!==lastB){lastB=b;if(img)draw();}
 }
-setInterval(updateClock,1000);
+setInterval(()=>{if(!document.hidden)updateClock();},10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateClock();});
 updateClock();
 window.addEventListener('resize',size);
+if(window.ResizeObserver)new ResizeObserver(()=>size()).observe($('wrap'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',size);
 size();
 })();
-
+</script>
+</body>
+</html>
