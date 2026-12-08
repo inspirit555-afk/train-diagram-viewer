@@ -14,16 +14,26 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
 #bar,.panel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;background:var(--bar);border-bottom:1px solid var(--bd);z-index:10}
 .panel[hidden],#pdfbar[hidden]{display:none}
-button,.btn{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;cursor:pointer;user-select:none;touch-action:manipulation}
+button,.btn{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;cursor:pointer;user-select:none;touch-action:manipulation}
 button:active,.btn:active{opacity:0.7}
 button.on{border-color:var(--ac);background:rgba(26,115,232,0.12);color:var(--ac);font-weight:600}
 input[type=time],input[type=number]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 8px}
 input[type=range]{width:140px;height:28px;vertical-align:middle}
-#now{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600;font-size:15px}
+#now{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;font-size:18px}
 #wrap{flex:1;position:relative;min-height:0;background:var(--cv);overflow:hidden}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #msg{position:absolute;left:50%;top:48px;transform:translateX(-50%);max-width:90%;padding:10px 14px;border-radius:10px;background:var(--bar);border:1px solid var(--bd);box-shadow:0 4px 12px rgba(0,0,0,0.15);pointer-events:none;z-index:5;text-align:center}
 #msg[hidden]{display:none}
+#pdfbar{position:fixed;right:8px;bottom:8px;padding:4px 6px;gap:4px;border:1px solid var(--bd);border-radius:10px;font-size:13px;opacity:.92}
+#pdfbar button{padding:4px 9px}
+#pBoxOk{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);border:1px solid var(--bd);border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.2);z-index:25}
+#showUi{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:30}
+#showUi[hidden]{display:none}
+.hideUi #bar,.hideUi #pCal,.hideUi #pFix,.hideUi #pSt,.hideUi #pSet{display:none!important}
+#endOv{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:18px}
+#endOv[hidden]{display:none}
+select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px}
+input[type=color]{width:40px;height:32px;padding:0;border:1px solid var(--bd);background:none}
 </style>
 </head>
 <body>
@@ -33,11 +43,15 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <button id="bCal">🕒 時刻校正</button>
   <button id="bFix">📐 傾き・縮尺</button>
   <button id="bFit">全体表示</button>
+  <button id="bSet">⚙ 設定</button>
+  <button id="bRef">🔄 更新</button>
+  <button id="bHide">▲ 隠す</button>
+  <button id="bEnd">終了</button>
   <span id="now"></span>
 </div>
 
 <div id="pdfbar" class="panel" hidden>
-  PDFページ <button id="pgPrev">◀</button> <input id="pg" type="number" min="1" value="1" style="width:60px;text-align:center"> / <span id="pgN">1</span> <button id="pgNext">▶</button>
+  <button id="pgPrev">◀</button> <input id="pg" type="number" min="1" value="1" style="width:46px;text-align:center"> / <span id="pgN">1</span> <button id="pgNext">▶</button>
 </div>
 
 <div id="pSt" class="panel" hidden>
@@ -59,11 +73,21 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <button id="fixReset">リセット</button>
 </div>
 
+<div id="pSet" class="panel" hidden>
+  <label>時刻線(縦)の色 <input id="colV" type="color" value="#16a34a"></label>
+  <label>目安線(横)の色 <input id="colH" type="color" value="#1d6bf3"></label>
+  <label><input id="lockH" type="checkbox" checked> 目安線ロック(3秒長押しで移動)</label>
+  <label><input id="keepOn" type="checkbox" checked> 画面を消さない</label>
+  <label>PDF画質 <select id="pdfQ"><option value="4096">標準</option><option value="6144">高</option><option value="8192">最高(重い)</option></select></label>
+</div>
+<div id="pBoxOk" class="panel" hidden>この範囲で決定しますか? <button id="boxOk">決定</button> <button id="boxNg">やり直し</button></div>
 <div id="wrap">
   <canvas id="cv"></canvas>
   <div id="msg">「📂 開く」から、ダイヤの写真かPDFを選んでください。</div>
 </div>
 
+<button id="showUi" hidden>▼ 設定 <span id="nowMini"></span></button>
+<div id="endOv" hidden><div>終了しました。このタブを閉じてください。</div><button id="endBack">再開</button></div>
 <script>
 (()=>{
 const WORKER_URL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -102,8 +126,9 @@ let zoom=1,px=0,py=0;
 let rot=0,sx=1,sy=1;
 let cal=[null,null],hy=0,calIdx=-1;
 let stBox=null;
+let colV='#16a34a',colH='#1d6bf3',lockH=true,keepOn=true,pdfMax=4096,holdT=null,holdXY=null,hyUnlocked=false,pendBox=null,uiHidden=false,ended=false,wl=null;
 let stMode=false,dragBox=null;
-let sig='',dpr=1,pdf=null,TH=32,C={};
+let sig='',dpr=1,pdf=null,TH=40,C={};
 
 const store={
   get(k,d){try{const v=localStorage.getItem('tdv2_'+k);return v?JSON.parse(v):d}catch(e){return d}},
@@ -121,10 +146,30 @@ function mins(v){
   const a=(v||'0:0').split(':');
   return (+a[0])*60+(+a[1]);
 }
+function saveG(){store.set('g',{colV,colH,lockH,keepOn,pdfMax,uiHidden});}
+function loadG(){
+const g=store.get('g',{});
+colV=g.colV||colV;colH=g.colH||colH;lockH=g.lockH!==false;keepOn=g.keepOn!==false;pdfMax=g.pdfMax||4096;
+$('colV').value=colV;$('colH').value=colH;$('lockH').checked=lockH;$('keepOn').checked=keepOn;$('pdfQ').value=String(pdfMax);
+if(g.uiHidden)setUi(false);
+}
+function setUi(show){document.body.classList.toggle('hideUi',!show);$('showUi').hidden=show;uiHidden=!show;saveG();}
+async function wakeOn(){try{if(keepOn&&navigator.wakeLock&&!wl&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;});}}catch(e){wl=null;}}
+function wakeOff(){try{wl&&wl.release();}catch(e){}wl=null;}
+const idb=new Promise((ok,ng)=>{try{const r=indexedDB.open('tdv',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error);}catch(e){ng(e);}});
+async function idbSet(k,v){try{const d=await idb;await new Promise((ok,ng)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=ok;t.onerror=()=>ng(t.error);});}catch(e){}}
+async function idbGet(k){try{const d=await idb;return await new Promise((ok,ng)=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error);});}catch(e){return null;}}
+async function restoreLast(){
+const f=await idbGet('last');
+if(!f||!f.size)return;
+const m=store.get('lastMeta',{});
+say('前回のファイルを読み込み中...');
+await openFile(f,m.page||1);
+}
 function calMsg(){return (calIdx===0?'①':'②')+' ダイヤの '+$('t'+calIdx).value+' の縦線の上をタップしてください(時刻は上の欄で変更できます)';}
 function nowMins(){
   const d=new Date();
-  return Math.floor((d.getHours()*60+d.getMinutes())/5)*5;
+  return d.getHours()*60+d.getMinutes();
 }
 function timeU(m){
   if(cal[0]==null||cal[1]==null)return null;
@@ -186,23 +231,23 @@ function draw(){
   const curM=nowMins();
   const u=timeU(curM);
   if(u!=null){
-    ctx.strokeStyle='#16a34a';
+    ctx.strokeStyle=colV;
     ctx.lineWidth=3/zoom;
     line(u,v0,u,v1);
   }
 
   if(hy!=null){
-    ctx.strokeStyle='#1d6bf3';
-    ctx.lineWidth=2.5/zoom;
+    ctx.strokeStyle=colH;
+    ctx.lineWidth=(hyUnlocked?5:2.5)/zoom;
     line(u0,hy,u1,hy);
-    ctx.fillStyle='#1d6bf3';
+    ctx.fillStyle=colH;
     ctx.beginPath();
     ctx.arc(u0+22/zoom,hy,12/zoom,0,Math.PI*2);
     ctx.fill();
   }
 
-  const box=dragBox||stBox;
-  if(box && (!$('pSt').hidden || dragBox)){
+  const box=dragBox||pendBox||stBox;
+  if(box && (!$('pSt').hidden || dragBox || pendBox)){
     const bx=Math.min(box.u0,box.u1),by=Math.min(box.v0,box.v1);
     const bw=Math.abs(box.u1-box.u0),bh=Math.abs(box.v1-box.v0);
     ctx.strokeStyle='#9333ea';
@@ -229,7 +274,7 @@ function draw(){
     if(hy!=null){
       ctx.setTransform(dpr,0,0,dpr,0,0);
       const screenHy=py+zoom*hy;
-      ctx.strokeStyle='#1d6bf3';
+      ctx.strokeStyle=colH;
       ctx.lineWidth=2.5;
       line(0,screenHy,LW,screenHy);
     }
@@ -241,7 +286,7 @@ function draw(){
 
 function rulers(W,H,LW,u,curM){
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.font='12px system-ui,sans-serif';
+  ctx.font='16px system-ui,sans-serif';
   ctx.textBaseline='middle';
 
   ctx.fillStyle=C.bg;
@@ -268,7 +313,7 @@ function rulers(W,H,LW,u,curM){
   }else{
     const a=t0+((LW-px)/zoom-cal[0])/k,b=t0+((W-px)/zoom-cal[0])/k;
     const lo=Math.min(a,b),hi=Math.max(a,b);
-    const step=[1,2,5,10,15,30,60,120,240].find(s=>s*Math.abs(k)*zoom>=52)||240;
+    const step=[1,2,5,10,15,30,60,120,240].find(s=>s*Math.abs(k)*zoom>=64)||240;
     ctx.fillStyle=C.fg;ctx.strokeStyle=C.fg;ctx.textAlign='center';
     for(let m=Math.ceil(lo/step)*step;m<=hi;m+=step){
       const x=px+zoom*(cal[0]+(m-t0)*k);
@@ -278,14 +323,14 @@ function rulers(W,H,LW,u,curM){
     }
     if(u!=null){
       const x=px+zoom*u;
-      ctx.fillStyle='#16a34a';
+      ctx.fillStyle=colV;
       ctx.beginPath();ctx.moveTo(x-7,TH-10);ctx.lineTo(x+7,TH-10);ctx.lineTo(x,TH);ctx.fill();
       const hh=String(Math.floor(curM/60)).padStart(2,'0');
       const mi=String(Math.floor(curM%60)).padStart(2,'0');
-ctx.fillRect(x-22,2,44,16);
+ctx.fillRect(x-32,2,64,TH-14);
 ctx.fillStyle='#fff';
-ctx.font='bold 11px system-ui,sans-serif';
-ctx.fillText(hh+':'+mi,x,10);
+ctx.font='bold 17px system-ui,sans-serif';
+ctx.fillText(hh+':'+mi,x,2+(TH-14)/2);
 }
 }
 ctx.restore();
@@ -344,12 +389,13 @@ if(!pdf)return;
 try{
 num=Math.max(1,Math.min(pdf.numPages,num));
 $('pg').value=num;
+{const m=store.get('lastMeta',{});m.page=num;store.set('lastMeta',m);}
 say('PDFを描画中...');
 const page=await pdf.getPage(num);
 // メモリ不足を防ぐため、長辺が最大4096px以内に収まるようスケールを自動調整
 const baseVp=page.getViewport({scale:1});
 const maxDim=Math.max(baseVp.width,baseVp.height);
-const scale=Math.min(2.5, 4096/maxDim);
+const scale=Math.min(4, pdfMax/maxDim);
 const vp=page.getViewport({scale});
 const off=document.createElement('canvas');
 off.width=Math.round(vp.width);
@@ -358,12 +404,17 @@ await page.render({canvasContext:off.getContext('2d'),viewport:vp}).promise;
 sig=pdf._sig+'_p'+num;
 setImg(off);
 }catch(err){
-say('PDFのページ描画エラー: '+err.message);
+say('PDFのページ描画エラー: '+err.message+'(画質を下げてお試しください)');
 }
 }
-$('file').addEventListener('change',async e=>{
+$('file').addEventListener('change',e=>{
 const f=e.target.files[0];
+e.target.value='';
 if(!f)return;
+idbSet('last',f);store.set('lastMeta',{name:f.name,page:1});
+openFile(f,1);
+});
+async function openFile(f,page){
 const baseSig=f.name+'_'+f.size;
 const isPdf=f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf');
 try{
@@ -384,7 +435,7 @@ pdf=await loadingTask.promise;
 pdf._sig=baseSig;
 $('pgN').textContent=pdf.numPages;
 $('pdfbar').hidden=false;
-await renderPdfPage(1);
+await renderPdfPage(page);
 }else{
 pdf=null;$('pdfbar').hidden=true;
 say('画像を読み込み中...');
@@ -396,19 +447,17 @@ im.src=url;
 }
 }catch(err){
 say('読み込み失敗: '+(err&&err.message?err.message:err));
-}finally{
-e.target.value='';
 }
-});
+}
 $('pg').addEventListener('change',e=>renderPdfPage(+e.target.value));
 $('pgPrev').addEventListener('click',()=>renderPdfPage((+$('pg').value)-1));
 $('pgNext').addEventListener('click',()=>renderPdfPage((+$('pg').value)+1));
 function togglePanel(btnId,panelId){
 const p=$(panelId),b=$(btnId);
 const willOpen=p.hidden;
-['pCal','pFix','pSt'].forEach(id=>$(id).hidden=true);
-['bCal','bFix','bSt'].forEach(id=>$(id).classList.remove('on'));
-calIdx=-1;stMode=false;
+['pCal','pFix','pSt','pSet'].forEach(id=>$(id).hidden=true);
+['bCal','bFix','bSt','bSet'].forEach(id=>$(id).classList.remove('on'));
+calIdx=-1;stMode=false;pendBox=null;$('pBoxOk').hidden=true;
 document.querySelectorAll('.calBtn').forEach(x=>x.classList.remove('on'));
 if(willOpen){
 p.hidden=false;b.classList.add('on');
@@ -465,8 +514,11 @@ draw();
 return;
 }
 const screenHy=py+zoom*hy;
-if(pts.size===1 && Math.abs(p.y-screenHy)<24){
-mode='hy';
+if(pts.size===1 && Math.abs(p.y-screenHy)<24 && p.y>=TH && p.x>=getLW()){
+if(!lockH){mode='hy';return;}
+mode='pan';lastPt={x:p.x,y:p.y};holdXY={x:p.x,y:p.y};
+clearTimeout(holdT);
+holdT=setTimeout(()=>{if(pts.size===1&&holdXY){mode='hy';holdXY=null;hyUnlocked=true;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}say('目安線を動かせます');draw();}},3000);
 return;
 }
 if(pts.size===1){
@@ -486,6 +538,7 @@ cv.addEventListener('pointermove',e=>{
 if(!pts.has(e.pointerId)||!img)return;
 const p=toLogical(e.clientX,e.clientY);
 pts.set(e.pointerId,p);
+if(holdXY&&Math.hypot(p.x-holdXY.x,p.y-holdXY.y)>12){clearTimeout(holdT);holdXY=null;}
 if(mode==='box' && dragBox){
 dragBox.u1=p.u;dragBox.v1=p.v;
 draw();
@@ -508,19 +561,18 @@ lastPinch={dist,cx,cy};
 }
 });
 function endPtr(e){
+clearTimeout(holdT);holdXY=null;
 if(mode==='box' && dragBox){
 if(Math.abs(dragBox.u1-dragBox.u0)>5 && Math.abs(dragBox.v1-dragBox.v0)>5){
-stBox={...dragBox};
+pendBox={...dragBox};
 stMode=false;
-$('pSt').hidden=true;
-$('bSt').classList.remove('on');
+$('pBoxOk').hidden=false;
 say('');
-save();
 }
 dragBox=null;
 draw();
 }else if(mode==='hy'){
-save();
+hyUnlocked=false;say('');save();draw();
 }
 pts.delete(e.pointerId);
 if(pts.size===0){mode='pan';lastPt=null;lastPinch=null;}
@@ -535,18 +587,38 @@ zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.15:0.87);
 },{passive:false});
 let lastB=-1;
 function updateClock(){
+if(ended)return;
 const d=new Date();
 $('now').textContent=d.toTimeString().slice(0,5);
+$('nowMini').textContent=$('now').textContent;
 const b=nowMins();
 if(b!==lastB){lastB=b;if(img)draw();}
+wakeOn();
 }
-setInterval(()=>{if(!document.hidden)updateClock();},10000);
+setInterval(updateClock,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateClock();});
+window.addEventListener('focus',updateClock);
+window.addEventListener('pageshow',updateClock);
 updateClock();
+$('bRef').addEventListener('click',()=>{lastB=-1;updateClock();say('更新しました');setTimeout(()=>say(''),1200);});
+$('boxOk').addEventListener('click',()=>{if(!pendBox)return;stBox=pendBox;pendBox=null;$('pBoxOk').hidden=true;$('pSt').hidden=true;$('bSt').classList.remove('on');stMode=false;say('');save();draw();});
+$('boxNg').addEventListener('click',()=>{pendBox=null;$('pBoxOk').hidden=true;stMode=true;say('ダイヤ上の駅名列をドラッグして囲ってください');draw();});
+$('bSet').addEventListener('click',()=>togglePanel('bSet','pSet'));
+$('colV').addEventListener('input',()=>{colV=$('colV').value;saveG();draw();});
+$('colH').addEventListener('input',()=>{colH=$('colH').value;saveG();draw();});
+$('lockH').addEventListener('change',()=>{lockH=$('lockH').checked;saveG();});
+$('keepOn').addEventListener('change',()=>{keepOn=$('keepOn').checked;saveG();keepOn?wakeOn():wakeOff();});
+$('pdfQ').addEventListener('change',()=>{pdfMax=+$('pdfQ').value;saveG();if(pdf)renderPdfPage(+$('pg').value);});
+$('bHide').addEventListener('click',()=>setUi(false));
+$('showUi').addEventListener('click',()=>setUi(true));
+$('bEnd').addEventListener('click',()=>{save();saveG();ended=true;wakeOff();$('endOv').hidden=false;try{window.close();}catch(e){}});
+$('endBack').addEventListener('click',()=>{ended=false;$('endOv').hidden=true;lastB=-1;updateClock();});
 window.addEventListener('resize',size);
 if(window.ResizeObserver)new ResizeObserver(()=>size()).observe($('wrap'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',size);
+loadG();wakeOn();
 size();
+restoreLast();
 })();
 </script>
 </body>
