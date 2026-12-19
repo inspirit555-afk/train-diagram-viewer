@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>鉄道ダイヤビューア</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+:root{
+  --bg:#eef1f6;--fg:#0f172a;--mute:#5b6577;--bar:rgba(255,255,255,.86);--card:#ffffff;--bd:#d5dbe5;
+  /* ブランドカラー: 会社の色コードが決まったら --brand だけ差し替える */
+  --brand:#1f4fa0;--brand2:#3b7be0;
+  --ac:var(--brand);--acbg:color-mix(in srgb,var(--brand2) 14%,transparent);--cv:#e3e8f0;--grid:rgba(15,23,42,.05);
+  --shadow:0 10px 30px rgba(15,23,42,.12);--r:12px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b1020;--fg:#e6eaf2;--mute:#8a94a8;--bar:rgba(17,23,40,.86);--card:#151c30;--bd:#27314a;
+  --ac:#7fb0ff;--acbg:color-mix(in srgb,var(--brand2) 22%,transparent);--cv:#070b16;--grid:rgba(255,255,255,.035);--shadow:0 12px 36px rgba(0,0,0,.45);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--fg:#e6eaf2;--mute:#8a94a8;--bar:rgba(17,23,40,.86);--card:#151c30;--bd:#27314a;--ac:#7fb0ff;--acbg:color-mix(in srgb,var(--brand2) 22%,transparent);--cv:#070b16;--grid:rgba(255,255,255,.035);--shadow:0 12px 36px rgba(0,0,0,.45);color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* ツールバー */
+#bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--bar);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--bd);z-index:10}
+.tools{display:flex;align-items:center;gap:6px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent)}
+.tools::-webkit-scrollbar{display:none}
+.brand{display:flex;align-items:center;gap:8px;padding-right:6px;margin-right:2px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.logo{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,var(--brand2),var(--brand));color:#fff}
+.logo svg.i{width:18px;height:18px;stroke-width:2.4}
+.grp{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--grid);border:1px solid var(--bd)}
+.sep{width:1px;height:24px;background:var(--bd);margin:0 2px;flex:none}
+button,.btn{font:inherit;font-size:13px;color:var(--fg);background:transparent;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;user-select:none;touch-action:manipulation;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background .15s,color .15s}
+button:hover,.btn:hover{background:var(--grid)}
+button:active,.btn:active{transform:scale(.97)}
+button.on{background:var(--acbg);color:var(--ac);font-weight:600}
+.primary{background:var(--brand);color:#fff;font-weight:700}
+.primary:hover{background:var(--brand2)}
+.ghost{border:1px solid var(--bd)}
+#now{flex:none;font:700 20px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.04em;padding:7px 12px;border-radius:10px;background:var(--card);border:1px solid var(--bd);white-space:nowrap}
+#now::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:8px;vertical-align:middle;box-shadow:0 0 0 4px rgba(34,197,94,.18)}
+@media (max-height:500px){#bar{padding:4px 8px}button,.btn{padding:5px 8px}#now{font-size:16px;padding:4px 8px}#wrap{margin-top:4px}}
+@media (max-width:860px){.lbl{display:none}.brand{display:none}button,.btn{padding:8px}.brand .name{display:none}#now{font-size:17px;padding:6px 9px}}
+/* パネル */
+.panel{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:8px 10px 0;padding:10px 14px;background:var(--card);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--shadow);z-index:9}
+.panel[hidden],#pdfbar[hidden],button[hidden]{display:none}
+.panel .ttl{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--ac)}
+.panel small{color:var(--mute);flex-basis:100%}
+.panel .ghost{font-size:13px}
+.field{display:inline-flex;align-items:center;gap:6px}
+.chip{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--grid);color:var(--mute)}
+.chip.ok{background:rgba(34,197,94,.15);color:#16a34a}
+input[type=time],input[type=number],select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:5px 8px}
+input[type=range]{width:140px;accent-color:var(--ac)}
+input[type=checkbox]{accent-color:var(--ac);width:16px;height:16px;vertical-align:middle}
+input[type=color]{width:36px;height:28px;padding:0;border:1px solid var(--bd);border-radius:6px;background:none}
+/* キャンバス */
+#wrap{flex:1;position:relative;min-height:0;margin-top:8px;background:var(--cv);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#msg{position:absolute;left:50%;top:52px;transform:translateX(-50%);max-width:90%;padding:10px 16px;border-radius:99px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--shadow);pointer-events:none;z-index:5;text-align:center;font-weight:600}
+#msg[hidden]{display:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;z-index:4;padding:20px}
+#empty[hidden]{display:none}
+.hero{max-width:440px;width:100%;text-align:center;padding:32px 28px;border-radius:20px;background:var(--card);border:1px dashed var(--bd);box-shadow:var(--shadow)}
+.hero.drag{border-color:var(--ac);background:var(--acbg)}
+.hero .big{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(135deg,var(--brand2),var(--brand));color:#fff}
+.hero .big svg.i{width:34px;height:34px}
+.hero h1{font-size:20px;margin:0 0 6px}
+.hero p{color:var(--mute);margin:0 0 18px}
+.hero .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.hero .btn,.hero button{padding:10px 16px;font-size:14px}
+#pdfbar{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);margin:0;padding:4px;gap:2px;border-radius:12px;font-size:13px}
+#pdfbar input{width:46px;text-align:center}
+#pBoxOk{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);margin:0;z-index:25;font-weight:600}
+#showUi{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:30;background:var(--card);border:1px solid var(--bd);box-shadow:var(--shadow);font-weight:700}
+#showUi[hidden]{display:none}
+.hideUi #bar,.hideUi #pCal,.hideUi #pFix,.hideUi #pSt,.hideUi #pSet{display:none!important}
+.hideUi #wrap{margin-top:0}
+#endOv{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:18px}
+#endOv[hidden]{display:none}
+/* 使い方ガイド */
+#guide{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:16px;background:rgba(2,6,23,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#guide[hidden]{display:none}
+.gcard{width:100%;max-width:480px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.gart{height:180px;display:grid;place-items:center;color:var(--brand2);background:linear-gradient(135deg,color-mix(in srgb,var(--brand2) 20%,transparent),color-mix(in srgb,var(--brand) 8%,transparent))}
+.gart.warn{color:#d97706;background:linear-gradient(135deg,rgba(245,158,11,.22),rgba(239,68,68,.12))}
+.note{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,.12);border:1px solid rgba(217,119,6,.35);color:var(--fg);font-size:13px;line-height:1.6}
+.note svg.i{color:#d97706;margin-top:2px}
+.panel .note{flex-basis:100%;padding:6px 10px;font-size:12px}
+.gart svg{width:260px;height:150px}
+.gbody{padding:18px 22px 8px}
+.gstep{font-size:12px;font-weight:700;color:var(--ac);letter-spacing:.08em}
+.gbody h2{margin:4px 0 8px;font-size:19px}
+.gbody p{margin:0;color:var(--mute);min-height:66px}
+.gfoot{display:flex;align-items:center;gap:8px;padding:12px 16px 16px}
+.dots{display:flex;gap:6px;margin-right:auto;padding-left:6px}
+.dots i{width:8px;height:8px;border-radius:99px;background:var(--bd);transition:all .2s}
+.dots i.on{width:22px;background:var(--ac)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-train" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l-2-4M15 21l2-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-st" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><path d="M14 7h7M14 12h7M14 17h7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-tilt" viewBox="0 0 24 24"><path d="M4 20 20 4M4 20h16M8 20a8 8 0 0 0-1-4"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-ref" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+</svg>
+<div id="bar">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-train"/></svg></span><span class="name">鉄道ダイヤビューア</span></div>
+  <div class="tools">
+  <label class="btn primary" title="ダイヤの写真やPDFを開く"><svg class="i"><use href="#i-open"/></svg><span class="lbl">開く</span><input id="file" type="file" accept="image/*,.pdf,application/pdf" hidden></label>
+  <div class="grp">
+    <button id="bCal" title="時刻校正"><svg class="i"><use href="#i-clock"/></svg><span class="lbl">時刻校正</span></button>
+    <button id="bSt" title="駅名欄を固定"><svg class="i"><use href="#i-st"/></svg><span class="lbl">駅名固定</span></button>
+    <button id="bFix" title="傾き・縮尺"><svg class="i"><use href="#i-tilt"/></svg><span class="lbl">傾き・縮尺</span></button>
+  </div>
+  <div class="grp">
+    <button id="bFit" title="全体表示"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">全体</span></button>
+    <button id="bRef" title="現在時刻を更新"><svg class="i"><use href="#i-ref"/></svg><span class="lbl">更新</span></button>
+    <button id="bSet" title="設定"><svg class="i"><use href="#i-gear"/></svg><span class="lbl">設定</span></button>
+    <button id="bHelp" title="使い方"><svg class="i"><use href="#i-help"/></svg><span class="lbl">使い方</span></button>
+  </div>
+  <button id="bHide" title="ツールバーを隠す"><svg class="i"><use href="#i-hide"/></svg></button>
+  <button id="bEnd" title="終了"><svg class="i"><use href="#i-power"/></svg></button>
+  </div>
+  <span id="now"></span>
+</div>
+
+<div id="pdfbar" class="panel" hidden>
+  <button id="pgPrev">◀</button> <input id="pg" type="number" min="1" value="1"> / <span id="pgN">1</span> <button id="pgNext">▶</button>
+</div>
+
+<div id="pSt" class="panel" hidden>
+  <span class="ttl"><svg class="i"><use href="#i-st"/></svg>駅名固定</span>
+  <button id="stSel" class="on ghost">範囲をドラッグして囲う</button>
+  <button id="stClear" class="ghost">固定を解除</button>
+  <small>ダイヤ左端の「駅名が並んでいる縦列」を四角く囲うと、横にスクロールしても駅名が左端に残ります。</small>
+</div>
+
+<div id="pCal" class="panel" hidden>
+  <span class="ttl"><svg class="i"><use href="#i-clock"/></svg>時刻校正</span>
+  <span class="field">基準1 <input id="t0" type="time" value="06:00"> <button data-i="0" class="calBtn ghost">位置を指定</button> <span id="s0" class="chip">未設定</span></span>
+  <span class="field">基準2 <input id="t1" type="time" value="22:00"> <button data-i="1" class="calBtn ghost">位置を指定</button> <span id="s1" class="chip">未設定</span></span>
+  <small>なるべく離れた2本の時刻線を選ぶと精度が上がります。「位置を指定」を押してから、ダイヤ上のその時刻の縦線をタップしてください。</small>
+</div>
+
+<div id="pFix" class="panel" hidden>
+  <span class="ttl"><svg class="i"><use href="#i-tilt"/></svg>傾き・縮尺</span>
+  <label class="field">傾き <input id="rot" type="range" min="-5" max="5" step="0.05" value="0"> <span id="rv" class="chip">0.00°</span></label>
+  <label class="field">横倍率 <input id="sx" type="range" min="0.7" max="1.3" step="0.005" value="1"> <span id="xv" class="chip">1.000</span></label>
+  <label class="field">縦倍率 <input id="sy" type="range" min="0.7" max="1.3" step="0.005" value="1"> <span id="yv" class="chip">1.000</span></label>
+  <button id="fixReset" class="ghost">リセット</button>
+</div>
+
+<div id="pSet" class="panel" hidden>
+  <span class="ttl"><svg class="i"><use href="#i-gear"/></svg>設定</span>
+  <label class="field">現在時刻線 <input id="colV" type="color" value="#16a34a"></label>
+  <label class="field">目安線 <input id="colH" type="color" value="#1d6bf3"></label>
+  <label class="field"><input id="lockH" type="checkbox" checked> 目安線ロック(1秒長押しで移動)</label>
+  <label class="field"><input id="keepOn" type="checkbox" checked> 画面を消さない</label>
+  <label class="field">PDF画質 <select id="pdfQ"><option value="4096">標準</option><option value="6144">高</option><option value="8192">最高(重い)</option></select></label>
+  <div class="note"><svg class="i"><use href="#i-warn"/></svg><div>補助ツールです。必ず紙のダイヤを持参してください。</div></div>
+</div>
+<div id="pBoxOk" class="panel" hidden>この範囲で決定しますか? <button id="boxOk" class="primary">決定</button> <button id="boxNg" class="ghost">やり直し</button></div>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="empty">
+    <div class="hero" id="drop">
+      <div class="big"><svg class="i"><use href="#i-train"/></svg></div>
+      <h1>ダイヤを開きましょう</h1>
+      <p>ダイヤグラムの写真かPDFを選ぶと、<br>今の時刻の位置に線を引いて表示します。</p>
+      <div class="row">
+        <label class="btn primary"><svg class="i"><use href="#i-open"/></svg>ファイルを選ぶ<input id="file2" type="file" accept="image/*,.pdf,application/pdf" hidden></label>
+        <button id="bHelp2" class="ghost"><svg class="i"><use href="#i-help"/></svg>使い方を見る</button>
+      </div>
+      <p style="margin:14px 0 14px;font-size:12px">ここにドラッグ&ドロップでも開けます。ファイルは端末の中だけで扱われ、外部に送信されません。</p>
+      <div class="note"><svg class="i"><use href="#i-warn"/></svg><div><b>このツールは補助用です。</b>業務では必ず紙のダイヤを持参し、正式なダイヤで確認してください。</div></div>
+    </div>
+  </div>
+  <div id="msg" hidden></div>
+</div>
+
+<button id="showUi" hidden><svg class="i" style="transform:rotate(180deg)"><use href="#i-hide"/></svg> <span id="nowMini"></span></button>
+<div id="endOv" hidden><div>終了しました。このタブを閉じてください。</div><button id="endBack" class="primary">再開</button></div>
+
+<div id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="gTitle">
+  <div class="gcard">
+    <div class="gart" id="gArt"></div>
+    <div class="gbody">
+      <div class="gstep" id="gStep"></div>
+      <h2 id="gTitle"></h2>
+      <p id="gText"></p>
+    </div>
+    <div class="gfoot">
+      <div class="dots" id="gDots"></div>
+      <button id="gSkip">スキップ</button>
+      <button id="gBack" class="ghost">戻る</button>
+      <button id="gNext" class="primary">次へ</button>
+    </div>
+  </div>
+</div>
+<script>
+(()=>{
+// PDF.js は PDFを開く時だけ読み込む(画像だけ使う時・オフライン時に起動を遅らせない)
+// 4.2.67 未満には CVE-2024-4367(細工PDFでスクリプト実行)があるため 4.10.38 を使用
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+let pdfjsLib=null;
+async function loadPdfJs(){
+  if(pdfjsLib)return pdfjsLib;
+  try{
+    pdfjsLib=await import(PDFJS+'legacy/build/pdf.min.mjs');
+  }catch(e){
+    throw new Error('PDFライブラリを読み込めませんでした。ネット接続を確認してください。');
+  }
+  // 別オリジンのWorkerは PDF.js 側で Blob ラッパー経由に切り替わる。失敗時はメインスレッドで処理される
+  pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'legacy/build/pdf.worker.min.mjs';
+  return pdfjsLib;
+}
+// iOS Safari の canvas 上限(約1,677万画素)を超えると真っ白になるため余裕を持たせる
+const MAX_PIXELS=16000000;
+
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+let img=null,iw=0,ih=0;
+let zoom=1,px=0,py=0;
+let rot=0,sx=1,sy=1;
+let cal=[null,null],hy=0,calIdx=-1;
+let stBox=null;
+let colV='#16a34a',colH='#1d6bf3',lockH=true,keepOn=true,pdfMax=4096,holdT=null,holdXY=null,hyUnlocked=false,pendBox=null,uiHidden=false,ended=false,wl=null;
+let stMode=false,dragBox=null;
+let sig='',dpr=1,pdf=null,TH=40,C={};
+
+const store={
+  get(k,d){try{const v=localStorage.getItem('tdv2_'+k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('tdv2_'+k,JSON.stringify(v))}catch(e){}}
+};
+
+function save(){
+  if(sig)store.set('s_'+sig,{rot,sx,sy,cal,hy,stBox,t:[$('t0').value,$('t1').value]});
+}
+function say(t){
+  const m=$('msg');
+  if(t){m.textContent=t;m.hidden=false;}else{m.hidden=true;}
+}
+function mins(v){
+  const a=(v||'0:0').split(':');
+  return (+a[0])*60+(+a[1]);
+}
+function saveG(){store.set('g',{colV,colH,lockH,keepOn,pdfMax,uiHidden});}
+function loadG(){
+const g=store.get('g',{});
+colV=g.colV||colV;colH=g.colH||colH;lockH=g.lockH!==false;keepOn=g.keepOn!==false;pdfMax=g.pdfMax||4096;
+$('colV').value=colV;$('colH').value=colH;$('lockH').checked=lockH;$('keepOn').checked=keepOn;$('pdfQ').value=String(pdfMax);
+if(g.uiHidden)setUi(false);
+}
+function setUi(show){document.body.classList.toggle('hideUi',!show);$('showUi').hidden=show;uiHidden=!show;saveG();}
+async function wakeOn(){try{if(keepOn&&navigator.wakeLock&&!wl&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;});}}catch(e){wl=null;}}
+function wakeOff(){try{wl&&wl.release();}catch(e){}wl=null;}
+const idb=new Promise((ok,ng)=>{try{const r=indexedDB.open('tdv',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error);}catch(e){ng(e);}});
+async function idbSet(k,v){try{const d=await idb;await new Promise((ok,ng)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=ok;t.onerror=()=>ng(t.error);});}catch(e){}}
+async function idbGet(k){try{const d=await idb;return await new Promise((ok,ng)=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error);});}catch(e){return null;}}
+async function restoreLast(){
+const f=await idbGet('last');
+if(!f||!f.size)return;
+const m=store.get('lastMeta',{});
+say('前回のファイルを読み込み中...');
+await openFile(f,m.page||1);
+}
+function calMsg(){return (calIdx===0?'①':'②')+' ダイヤの '+$('t'+calIdx).value+' の縦線の上をタップしてください(時刻は上の欄で変更できます)';}
+function nowMins(){
+  const d=new Date();
+  return d.getHours()*60+d.getMinutes();
+}
+// 校正点は画像座標で保存し、表示時に現在の傾き・縮尺で変換する(校正後に傾きを直してもずれない)
+function toImg(u,v){const r=rot*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return {x:(c*u+s*v)/sx,y:(-s*u+c*v)/sy};}
+function fromImg(p){const r=rot*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return {u:c*sx*p.x-s*sy*p.y,v:s*sx*p.x+c*sy*p.y};}
+function calU(i){return cal[i]==null?null:fromImg(cal[i]).u;}
+// 基準2が基準1より早い時刻なら翌日扱い(例: 基準1=5:00, 基準2=1:00)
+function calInfo(){
+  const a=calU(0),b=calU(1);
+  const t0=mins($('t0').value);let t1=mins($('t1').value);
+  if(t1<t0)t1+=1440;
+  if(a==null||b==null||t0===t1)return null;
+  const k=(b-a)/(t1-t0);
+  return k&&isFinite(k)?{a,k,t0}:null;
+}
+function timeU(m){
+  const c=calInfo();
+  if(!c)return null;
+  if(m<c.t0-60)m+=1440;
+  return c.a+(m-c.t0)*c.k;
+}
+function getLW(){
+  if(!stBox)return 0;
+  return Math.max(40,Math.min(cv.width/dpr*0.45,Math.abs(stBox.u1-stBox.u0)*zoom));
+}
+
+function size(){
+  const r=cv.getBoundingClientRect();
+  const s=getComputedStyle(document.documentElement);
+  C={bg:s.getPropertyValue('--card').trim(),fg:s.getPropertyValue('--fg').trim(),mute:s.getPropertyValue('--mute').trim(),bd:s.getPropertyValue('--bd').trim()};
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=Math.round(r.width*dpr);
+  cv.height=Math.round(r.height*dpr);
+  draw();
+}
+
+function line(a,b,c,d){ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();}
+
+function drawImgLayer(){
+  ctx.save();
+  ctx.rotate(rot*Math.PI/180);
+  ctx.scale(sx,sy);
+  ctx.drawImage(img,-iw/2,-ih/2);
+  ctx.restore();
+}
+
+function draw(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(!img)return;
+
+  const W=cv.width/dpr,H=cv.height/dpr;
+  const LW=getLW();
+
+  ctx.save();
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.beginPath();ctx.rect(LW,TH,W-LW,H-TH);ctx.clip();
+
+  ctx.setTransform(dpr*zoom,0,0,dpr*zoom,dpr*px,dpr*py);
+  drawImgLayer();
+
+  const u0=(LW-px)/zoom,u1=(W-px)/zoom,v0=(TH-py)/zoom,v1=(H-py)/zoom;
+
+  if(!$('pCal').hidden){
+    ctx.strokeStyle='#e8590c';
+    ctx.lineWidth=2.5/zoom;
+    ctx.setLineDash([8/zoom,6/zoom]);
+    [0,1].forEach(i=>{const c=calU(i);if(c!=null)line(c,v0,c,v1);});
+    ctx.setLineDash([]);
+  }
+
+  const curM=nowMins();
+  const u=timeU(curM);
+  if(u!=null){
+    ctx.strokeStyle=colV;
+    ctx.lineWidth=3/zoom;
+    line(u,v0,u,v1);
+  }
+
+  if(hy!=null){
+    ctx.strokeStyle=colH;
+    ctx.lineWidth=(hyUnlocked?5:2.5)/zoom;
+    line(u0,hy,u1,hy);
+    ctx.fillStyle=colH;
+    ctx.beginPath();
+    ctx.arc(u0+22/zoom,hy,12/zoom,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  const box=dragBox||pendBox||stBox;
+  if(box && (!$('pSt').hidden || dragBox || pendBox)){
+    const bx=Math.min(box.u0,box.u1),by=Math.min(box.v0,box.v1);
+    const bw=Math.abs(box.u1-box.u0),bh=Math.abs(box.v1-box.v0);
+    ctx.strokeStyle='#9333ea';
+    ctx.fillStyle='rgba(147,51,234,0.15)';
+    ctx.lineWidth=2/zoom;
+    ctx.fillRect(bx,by,bw,bh);
+    ctx.strokeRect(bx,by,bw,bh);
+  }
+  ctx.restore();
+
+  if(stBox && LW>0){
+    ctx.save();
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle=C.bg;
+    ctx.fillRect(0,TH,LW,H-TH);
+    ctx.beginPath();ctx.rect(0,TH,LW,H-TH);ctx.clip();
+
+    const bx=Math.min(stBox.u0,stBox.u1);
+    const bw=Math.abs(stBox.u1-stBox.u0);
+    const scaleX=LW/bw;
+    ctx.setTransform(dpr*scaleX,0,0,dpr*zoom,-dpr*bx*scaleX,dpr*py);
+    drawImgLayer();
+
+    if(hy!=null){
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const screenHy=py+zoom*hy;
+      ctx.strokeStyle=colH;
+      ctx.lineWidth=2.5;
+      line(0,screenHy,LW,screenHy);
+    }
+    ctx.restore();
+  }
+
+  rulers(W,H,LW,u,curM);
+}
+
+function rulers(W,H,LW,u,curM){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.font='600 13px system-ui,sans-serif';
+  ctx.textBaseline='middle';
+
+  ctx.fillStyle=C.bg;
+  ctx.fillRect(0,0,W,TH);
+  ctx.strokeStyle=C.bd;
+  ctx.lineWidth=1;
+  line(0,TH,W,TH);
+  if(LW>0){
+    ctx.lineWidth=2;
+    line(LW,0,LW,H);
+    ctx.fillStyle=C.fg;
+    ctx.textAlign='center';
+    ctx.fillStyle=C.mute;ctx.fillText('駅名',LW/2,TH/2);
+  }
+
+  ctx.save();
+  ctx.beginPath();ctx.rect(LW,0,W-LW,TH);ctx.clip();
+  const ci=calInfo();
+
+  if(!ci){
+    ctx.fillStyle=C.mute;ctx.textAlign='left';
+    ctx.fillText('「時刻校正」で2箇所の時刻線を指定すると現在時刻線が出ます',LW+10,TH/2);
+  }else{
+    const {a:c0,k,t0}=ci;
+    const a=t0+((LW-px)/zoom-c0)/k,b=t0+((W-px)/zoom-c0)/k;
+    const lo=Math.min(a,b),hi=Math.max(a,b);
+    const step=[1,2,5,10,15,30,60,120,240].find(s=>s*Math.abs(k)*zoom>=64)||240;
+    ctx.fillStyle=C.mute;ctx.strokeStyle=C.bd;ctx.lineWidth=1.5;ctx.textAlign='center';
+    for(let m=Math.ceil(lo/step)*step;m<=hi;m+=step){
+      const x=px+zoom*(c0+(m-t0)*k);
+      line(x,TH-7,x,TH);
+      const mm=((m%1440)+1440)%1440;
+      ctx.fillText(Math.floor(mm/60)+':'+String(mm%60).padStart(2,'0'),x,TH/2-3);
+    }
+    if(u!=null){
+      const x=px+zoom*u;
+      ctx.fillStyle=colV;
+      ctx.beginPath();ctx.moveTo(x-7,TH-10);ctx.lineTo(x+7,TH-10);ctx.lineTo(x,TH);ctx.fill();
+      const hh=String(Math.floor(curM/60)).padStart(2,'0');
+      const mi=String(Math.floor(curM%60)).padStart(2,'0');
+ctx.beginPath();
+if(ctx.roundRect)ctx.roundRect(x-34,3,68,TH-15,8);else ctx.rect(x-34,3,68,TH-15);
+ctx.fill();
+ctx.fillStyle='#fff';
+ctx.font='700 16px ui-monospace,Menlo,monospace';
+ctx.fillText(hh+':'+mi,x,3+(TH-15)/2);
+}
+}
+ctx.restore();
+}
+function fit(){
+if(!img)return;
+const r=cv.getBoundingClientRect();
+let LW=getLW();
+const vh=r.height-TH;
+zoom=Math.min((r.width-LW)/iw,vh/ih);
+LW=getLW();
+zoom=Math.min((r.width-LW)/iw,vh/ih);
+LW=getLW();
+px=LW+(r.width-LW)/2;
+py=TH+vh/2;
+draw();
+}
+// 縦長画面(スマホ縦持ち)では全体表示だと小さすぎるため、高さに合わせて現在時刻付近を表示する
+function focusNow(){
+if(!img)return false;
+const r=cv.getBoundingClientRect();
+const vh=r.height-TH;
+if(ih*Math.min((r.width-getLW())/iw,vh/ih)>vh*0.6)return false;
+zoom=vh/ih;
+const LW=getLW();
+const u=timeU(nowMins());
+px=u!=null?LW+(r.width-LW)*0.35-zoom*u:LW+zoom*iw/2;
+py=TH+vh/2;
+draw();
+return true;
+}
+function zoomAt(x,y,f){
+const nz=Math.min(12,Math.max(0.05,zoom*f));
+px=x-(x-px)*(nz/zoom);
+py=y-(y-py)*(nz/zoom);
+zoom=nz;
+draw();
+}
+function syncUi(){
+$('rot').value=rot;$('sx').value=sx;$('sy').value=sy;
+$('rv').textContent=rot.toFixed(2)+'°';
+$('xv').textContent=sx.toFixed(3);
+$('yv').textContent=sy.toFixed(3);
+[0,1].forEach(i=>{$('s'+i).textContent=cal[i]==null?'未設定':'設定済み';$('s'+i).classList.toggle('ok',cal[i]!=null);});
+}
+function setImg(im){
+img=im;iw=im.naturalWidth||im.width;ih=im.naturalHeight||im.height;
+$('empty').hidden=true;
+const s=store.get('s_'+sig,null);
+rot=s?s.rot:0;sx=s?s.sx:1;sy=s?s.sy:1;
+// 旧形式(表示座標のu値)は画像座標に変換して引き継ぐ
+cal=(s&&s.cal?s.cal:[null,null]).map(c=>typeof c==='number'?toImg(c,0):c);
+hy=s&&s.hy!=null?s.hy:0;
+stBox=s&&s.stBox?s.stBox:null;
+if(s&&s.t){$('t0').value=s.t[0];$('t1').value=s.t[1];}
+syncUi();
+const need=cal[0]==null||cal[1]==null;
+if(need){
+['pFix','pSt'].forEach(id=>$(id).hidden=true);
+['bFix','bSt'].forEach(id=>$(id).classList.remove('on'));
+stMode=false;
+$('pCal').hidden=false;$('bCal').classList.add('on');
+calIdx=cal[0]==null?0:1;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.toggle('on',+x.dataset.i===calIdx));
+size();
+}
+fit();
+if(!need)focusNow();
+say(need?calMsg():'');
+}
+let renderSeq=0,renderTask=null;
+async function renderPdfPage(num){
+if(!pdf)return;
+const my=++renderSeq;
+if(renderTask){try{renderTask.cancel();}catch(e){}renderTask=null;}
+try{
+num=Math.max(1,Math.min(pdf.numPages,num));
+$('pg').value=num;
+{const m=store.get('lastMeta',{});m.page=num;store.set('lastMeta',m);}
+say('PDFを描画中...');
+const page=await pdf.getPage(num);
+if(my!==renderSeq)return;
+// 長辺を画質設定以内、総画素数をiOSの上限以内に収める
+const baseVp=page.getViewport({scale:1});
+const maxDim=Math.max(baseVp.width,baseVp.height);
+const scale=Math.min(4,pdfMax/maxDim,Math.sqrt(MAX_PIXELS/(baseVp.width*baseVp.height)));
+const vp=page.getViewport({scale});
+const off=document.createElement('canvas');
+off.width=Math.round(vp.width);
+off.height=Math.round(vp.height);
+renderTask=page.render({canvasContext:off.getContext('2d'),viewport:vp});
+await renderTask.promise;
+renderTask=null;
+if(my!==renderSeq)return;
+sig=pdf._sig+'_p'+num;
+setImg(off);
+}catch(err){
+if(my!==renderSeq||(err&&err.name==='RenderingCancelledException'))return;
+say('PDFのページ描画エラー: '+err.message+'(画質を下げてお試しください)');
+}
+}
+function pick(f){
+if(!f)return;
+idbSet('last',f);store.set('lastMeta',{name:f.name,page:1});
+openFile(f,1);
+}
+['file','file2'].forEach(id=>$(id).addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';pick(f);}));
+// ドラッグ&ドロップで開く
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();$('drop').classList.add('drag');}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();$('drop').classList.remove('drag');}));
+document.addEventListener('drop',e=>pick(e.dataTransfer&&e.dataTransfer.files[0]));
+async function openFile(f,page){
+const baseSig=f.name+'_'+f.size;
+const isPdf=f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf');
+try{
+if(isPdf){
+if(!pdfjsLib)say('PDFライブラリを読み込み中...');
+await loadPdfJs();
+say('PDFを解析中...');
+const buf=await f.arrayBuffer();
+const loadingTask=pdfjsLib.getDocument({
+data:new Uint8Array(buf),
+cMapUrl:PDFJS+'cmaps/',
+cMapPacked:true,
+standardFontDataUrl:PDFJS+'standard_fonts/',
+isEvalSupported:false
+});
+pdf=await loadingTask.promise;
+pdf._sig=baseSig;
+$('pgN').textContent=pdf.numPages;
+$('pdfbar').hidden=false;
+await renderPdfPage(page);
+}else{
+pdf=null;$('pdfbar').hidden=true;
+say('画像を読み込み中...');
+const url=URL.createObjectURL(f);
+const im=new Image();
+im.onload=()=>{URL.revokeObjectURL(url);sig=baseSig;setImg(im);};
+im.onerror=()=>{URL.revokeObjectURL(url);say('画像の読み込みに失敗しました。');};
+im.src=url;
+}
+}catch(err){
+say('読み込み失敗: '+(err&&err.message?err.message:err));
+}
+}
+$('pg').addEventListener('change',e=>renderPdfPage(+e.target.value));
+$('pgPrev').addEventListener('click',()=>renderPdfPage((+$('pg').value)-1));
+$('pgNext').addEventListener('click',()=>renderPdfPage((+$('pg').value)+1));
+function togglePanel(btnId,panelId){
+const p=$(panelId),b=$(btnId);
+const willOpen=p.hidden;
+['pCal','pFix','pSt','pSet'].forEach(id=>$(id).hidden=true);
+['bCal','bFix','bSt','bSet'].forEach(id=>$(id).classList.remove('on'));
+calIdx=-1;stMode=false;pendBox=null;$('pBoxOk').hidden=true;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.remove('on'));
+if(willOpen){
+p.hidden=false;b.classList.add('on');
+if(panelId==='pSt')stMode=true;
+}
+draw();
+}
+$('bCal').addEventListener('click',()=>togglePanel('bCal','pCal'));
+$('bFix').addEventListener('click',()=>togglePanel('bFix','pFix'));
+$('bSt').addEventListener('click',()=>togglePanel('bSt','pSt'));
+$('bFit').addEventListener('click',fit);
+$('stSel').addEventListener('click',()=>{stMode=true;$('stSel').classList.add('on');say('ダイヤ上の駅名列をドラッグして囲ってください');});
+$('stClear').addEventListener('click',()=>{stBox=null;save();fit();});
+document.querySelectorAll('.calBtn').forEach(btn=>{
+btn.addEventListener('click',()=>{
+calIdx=+btn.dataset.i;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.remove('on'));
+btn.classList.add('on');
+say(calMsg());
+});
+});
+['t0','t1'].forEach(id=>$(id).addEventListener('change',()=>{save();draw();}));
+['rot','sx','sy'].forEach(id=>{
+$(id).addEventListener('input',()=>{
+rot=+$('rot').value;sx=+$('sx').value;sy=+$('sy').value;
+syncUi();save();draw();
+});
+});
+$('fixReset').addEventListener('click',()=>{rot=0;sx=1;sy=1;syncUi();save();draw();});
+const pts=new Map();
+let mode='pan',lastPt=null,lastPinch=null;
+function toLogical(clientX,clientY){
+const r=cv.getBoundingClientRect();
+const x=clientX-r.left,y=clientY-r.top;
+return {x,y,u:(x-px)/zoom,v:(y-py)/zoom};
+}
+cv.addEventListener('pointerdown',e=>{
+if(!img)return;
+cv.setPointerCapture(e.pointerId);
+const p=toLogical(e.clientX,e.clientY);
+pts.set(e.pointerId,p);
+if(calIdx>=0 && pts.size===1){
+if(p.x<getLW()||p.y<TH)return;
+cal[calIdx]=toImg(p.u,p.v);
+calIdx=(calIdx===0&&cal[1]==null)?1:-1;
+document.querySelectorAll('.calBtn').forEach(x=>x.classList.toggle('on',+x.dataset.i===calIdx));
+syncUi();save();draw();
+if(calIdx>=0)say(calMsg());
+else if(cal[0]!=null&&cal[1]!=null){say('校正しました');setTimeout(()=>{say('');if(!$('pCal').hidden&&calIdx<0)togglePanel('bCal','pCal');},900);}
+else say('');
+return;
+}
+if(stMode && pts.size===1){
+mode='box';
+dragBox={u0:p.u,v0:p.v,u1:p.u,v1:p.v};
+draw();
+return;
+}
+const screenHy=py+zoom*hy;
+if(pts.size===1 && Math.abs(p.y-screenHy)<24 && p.y>=TH && p.x>=getLW()){
+if(!lockH){mode='hy';return;}
+mode='pan';lastPt={x:p.x,y:p.y};holdXY={x:p.x,y:p.y};
+clearTimeout(holdT);
+holdT=setTimeout(()=>{if(pts.size===1&&holdXY){mode='hy';holdXY=null;hyUnlocked=true;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}say('目安線を動かせます');draw();}},1000);
+return;
+}
+if(pts.size===1){
+mode='pan';
+lastPt={x:p.x,y:p.y};
+}else if(pts.size===2){
+mode='pinch';
+const arr=[...pts.values()];
+lastPinch={
+dist:Math.hypot(arr[1].x-arr[0].x,arr[1].y-arr[0].y),
+cx:(arr[0].x+arr[1].x)/2,
+cy:(arr[0].y+arr[1].y)/2
+};
+}
+});
+cv.addEventListener('pointermove',e=>{
+if(!pts.has(e.pointerId)||!img)return;
+const p=toLogical(e.clientX,e.clientY);
+pts.set(e.pointerId,p);
+if(holdXY&&Math.hypot(p.x-holdXY.x,p.y-holdXY.y)>12){clearTimeout(holdT);holdXY=null;}
+if(mode==='box' && dragBox){
+dragBox.u1=p.u;dragBox.v1=p.v;
+draw();
+}else if(mode==='hy'){
+hy=p.v;
+draw();
+}else if(mode==='pan' && pts.size===1 && lastPt){
+px+=p.x-lastPt.x;
+py+=p.y-lastPt.y;
+lastPt={x:p.x,y:p.y};
+draw();
+}else if(mode==='pinch' && pts.size===2 && lastPinch){
+const arr=[...pts.values()];
+const dist=Math.hypot(arr[1].x-arr[0].x,arr[1].y-arr[0].y);
+const cx=(arr[0].x+arr[1].x)/2,cy=(arr[0].y+arr[1].y)/2;
+px+=cx-lastPinch.cx;
+py+=cy-lastPinch.cy;
+if(lastPinch.dist>10)zoomAt(cx,cy,dist/lastPinch.dist);
+lastPinch={dist,cx,cy};
+}
+});
+function endPtr(e){
+clearTimeout(holdT);holdXY=null;
+if(mode==='box' && dragBox){
+if(Math.abs(dragBox.u1-dragBox.u0)>5 && Math.abs(dragBox.v1-dragBox.v0)>5){
+pendBox={...dragBox};
+stMode=false;
+$('pBoxOk').hidden=false;
+say('');
+}
+dragBox=null;
+draw();
+}else if(mode==='hy'){
+hyUnlocked=false;say('');save();draw();
+}
+pts.delete(e.pointerId);
+if(pts.size===0){mode='pan';lastPt=null;lastPinch=null;}
+}
+cv.addEventListener('pointerup',endPtr);
+cv.addEventListener('pointercancel',endPtr);
+cv.addEventListener('wheel',e=>{
+e.preventDefault();
+if(!img)return;
+const r=cv.getBoundingClientRect();
+zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.15:0.87);
+},{passive:false});
+let lastB=-1;
+function updateClock(){
+if(ended)return;
+const d=new Date();
+$('now').textContent=d.toTimeString().slice(0,5);
+$('nowMini').textContent=$('now').textContent;
+const b=nowMins();
+if(b!==lastB){lastB=b;if(img)draw();}
+wakeOn();
+}
+(function tick(){updateClock();setTimeout(tick,60000-Date.now()%60000+50);})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateClock();});
+window.addEventListener('focus',updateClock);
+window.addEventListener('pageshow',updateClock);
+$('bRef').addEventListener('click',()=>{lastB=-1;updateClock();say('更新しました');setTimeout(()=>say(''),1200);});
+$('boxOk').addEventListener('click',()=>{if(!pendBox)return;stBox=pendBox;pendBox=null;$('pBoxOk').hidden=true;$('pSt').hidden=true;$('bSt').classList.remove('on');stMode=false;say('');save();draw();});
+$('boxNg').addEventListener('click',()=>{pendBox=null;$('pBoxOk').hidden=true;stMode=true;say('ダイヤ上の駅名列をドラッグして囲ってください');draw();});
+$('bSet').addEventListener('click',()=>togglePanel('bSet','pSet'));
+$('colV').addEventListener('input',()=>{colV=$('colV').value;saveG();draw();});
+$('colH').addEventListener('input',()=>{colH=$('colH').value;saveG();draw();});
+$('lockH').addEventListener('change',()=>{lockH=$('lockH').checked;saveG();});
+$('keepOn').addEventListener('change',()=>{keepOn=$('keepOn').checked;saveG();keepOn?wakeOn():wakeOff();});
+$('pdfQ').addEventListener('change',()=>{pdfMax=+$('pdfQ').value;saveG();if(pdf)renderPdfPage(+$('pg').value);});
+$('bHide').addEventListener('click',()=>setUi(false));
+$('showUi').addEventListener('click',()=>setUi(true));
+$('bEnd').addEventListener('click',()=>{save();saveG();ended=true;wakeOff();$('endOv').hidden=false;try{window.close();}catch(e){}});
+$('endBack').addEventListener('click',()=>{ended=false;$('endOv').hidden=true;lastB=-1;updateClock();});
+window.addEventListener('resize',size);
+if(window.ResizeObserver)new ResizeObserver(()=>size()).observe($('wrap'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',size);
+// 使い方ガイド(初回のみ自動表示、「使い方」ボタンでいつでも開ける)
+const ART={
+warn:'<svg viewBox="0 0 260 150"><path d="M130 18 222 132H38z" fill="#fff" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><path d="M130 58v38" stroke="currentColor" stroke-width="10" stroke-linecap="round"/><circle cx="130" cy="114" r="6" fill="currentColor"/></svg>',
+open:'<svg viewBox="0 0 260 150"><rect x="70" y="20" width="120" height="110" rx="12" fill="#fff" stroke="currentColor" stroke-width="3"/><path d="M90 50h80M90 70h80M90 90h50" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round"/><circle cx="185" cy="115" r="24" fill="currentColor"/><path d="M185 104v22M174 115h22" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>',
+cal:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><path d="M60 20v110M110 20v110M160 20v110M210 20v110" stroke="#e2e8f0" stroke-width="2"/><path d="M60 22v106M210 22v106" stroke="#e8590c" stroke-width="3" stroke-dasharray="7 5"/><path d="M128 22v106" stroke="#16a34a" stroke-width="4"/><rect x="104" y="6" width="48" height="20" rx="6" fill="#16a34a"/><text x="128" y="20" font-size="12" font-weight="700" fill="#fff" text-anchor="middle" font-family="monospace">08:24</text><circle cx="60" cy="88" r="13" fill="rgba(232,89,12,.2)" stroke="#e8590c" stroke-width="2"/><circle cx="210" cy="88" r="13" fill="rgba(232,89,12,.2)" stroke="#e8590c" stroke-width="2"/><text x="60" y="146" font-size="11" fill="#e8590c" text-anchor="middle">6:00</text><text x="210" y="146" font-size="11" fill="#e8590c" text-anchor="middle">22:00</text></svg>',
+st:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><rect x="28" y="28" width="46" height="94" rx="6" fill="rgba(147,51,234,.15)" stroke="#9333ea" stroke-width="2.5"/><path d="M38 45h26M38 65h26M38 85h26M38 105h26" stroke="#64748b" stroke-width="5" stroke-linecap="round"/><path d="M90 120 130 30M120 120 160 30M150 120 190 30M180 120 220 30" stroke="#1f4e9e" stroke-width="2"/></svg>',
+nav:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><path d="M20 82h220" stroke="#1d6bf3" stroke-width="3"/><circle cx="38" cy="82" r="8" fill="#1d6bf3"/><circle cx="118" cy="60" r="14" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="160" cy="100" r="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M106 48 96 38M172 112l10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
+};
+const STEPS=[
+{a:'warn',t:'ご利用の前に',d:'このツールはダイヤを見やすくするための補助ツールです。表示のずれや端末の電池切れも起こり得るため、業務では必ず紙のダイヤを持参し、正式なダイヤで確認してください。',n:'確認しました'},
+{a:'open',t:'ダイヤを開く',d:'「開く」からダイヤグラムの写真かPDFを選びます。次回からは前回のファイルが自動で開きます。'},
+{a:'cal',t:'時刻を2か所合わせる',d:'「時刻校正」で、例えば6:00と22:00の縦線を順にタップします。合わせると、今の時刻の位置に緑の線が出て自動で動きます。'},
+{a:'st',t:'駅名を左端に固定する',d:'「駅名固定」で駅名の縦列を指で囲うと、横にスクロールしても駅名がずっと見えます。'},
+{a:'nav',t:'見たい所を拡大する',d:'ドラッグで移動、ピンチ(PCはホイール)で拡大します。青い目安線は長押しで上下に動かせるので、乗っている駅に合わせておくと便利です。'}
+];
+let gi=0;
+function showGuide(i){
+gi=i;const st=STEPS[i];
+$('gArt').innerHTML=ART[st.a];$('gArt').classList.toggle('warn',st.a==='warn');$('gStep').textContent='STEP '+(i+1)+' / '+STEPS.length;
+$('gTitle').textContent=st.t;$('gText').textContent=st.d;
+$('gDots').innerHTML=STEPS.map((_,k)=>'<i class="'+(k===i?'on':'')+'"></i>').join('');
+$('gBack').hidden=i===0;$('gSkip').hidden=i===0;$('gNext').textContent=st.n||(i===STEPS.length-1?'はじめる':'次へ');
+$('guide').hidden=false;
+}
+function closeGuide(){$('guide').hidden=true;store.set('guided',1);}
+$('gNext').addEventListener('click',()=>gi<STEPS.length-1?showGuide(gi+1):closeGuide());
+$('gBack').addEventListener('click',()=>showGuide(Math.max(0,gi-1)));
+$('gSkip').addEventListener('click',closeGuide);
+$('guide').addEventListener('click',e=>{if(e.target===$('guide'))closeGuide();});
+['bHelp','bHelp2'].forEach(id=>$(id).addEventListener('click',()=>showGuide(0)));
+if(!store.get('guided',0))showGuide(0);
+loadG();wakeOn();
+size();
+restoreLast();
+})();
+</script>
+</body>
+</html>
