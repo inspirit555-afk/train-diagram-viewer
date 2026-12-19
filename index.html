@@ -7,14 +7,16 @@
 <style>
 :root{
   --bg:#eef1f6;--fg:#0f172a;--mute:#5b6577;--bar:rgba(255,255,255,.86);--card:#ffffff;--bd:#d5dbe5;
-  --ac:#f59e0b;--ac2:#0ea5e9;--acbg:rgba(245,158,11,.14);--cv:#e3e8f0;--grid:rgba(15,23,42,.05);
+  /* ブランドカラー: 会社の色コードが決まったら --brand だけ差し替える */
+  --brand:#1f4fa0;--brand2:#3b7be0;
+  --ac:var(--brand);--acbg:color-mix(in srgb,var(--brand2) 14%,transparent);--cv:#e3e8f0;--grid:rgba(15,23,42,.05);
   --shadow:0 10px 30px rgba(15,23,42,.12);--r:12px;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0b1020;--fg:#e6eaf2;--mute:#8a94a8;--bar:rgba(17,23,40,.86);--card:#151c30;--bd:#27314a;
-  --acbg:rgba(245,158,11,.16);--cv:#070b16;--grid:rgba(255,255,255,.035);--shadow:0 12px 36px rgba(0,0,0,.45);color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#0b1020;--fg:#e6eaf2;--mute:#8a94a8;--bar:rgba(17,23,40,.86);--card:#151c30;--bd:#27314a;--acbg:rgba(245,158,11,.16);--cv:#070b16;--grid:rgba(255,255,255,.035);--shadow:0 12px 36px rgba(0,0,0,.45);color-scheme:dark}
+  --ac:#7fb0ff;--acbg:color-mix(in srgb,var(--brand2) 22%,transparent);--cv:#070b16;--grid:rgba(255,255,255,.035);--shadow:0 12px 36px rgba(0,0,0,.45);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--fg:#e6eaf2;--mute:#8a94a8;--bar:rgba(17,23,40,.86);--card:#151c30;--bd:#27314a;--ac:#7fb0ff;--acbg:color-mix(in srgb,var(--brand2) 22%,transparent);--cv:#070b16;--grid:rgba(255,255,255,.035);--shadow:0 12px 36px rgba(0,0,0,.45);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
@@ -25,7 +27,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .tools{display:flex;align-items:center;gap:6px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent)}
 .tools::-webkit-scrollbar{display:none}
 .brand{display:flex;align-items:center;gap:8px;padding-right:6px;margin-right:2px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
-.logo{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff}
+.logo{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,var(--brand2),var(--brand));color:#fff}
 .logo svg.i{width:18px;height:18px;stroke-width:2.4}
 .grp{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--grid);border:1px solid var(--bd)}
 .sep{width:1px;height:24px;background:var(--bd);margin:0 2px;flex:none}
@@ -34,11 +36,12 @@ button,.btn{font:inherit;font-size:13px;color:var(--fg);background:transparent;b
 button:hover,.btn:hover{background:var(--grid)}
 button:active,.btn:active{transform:scale(.97)}
 button.on{background:var(--acbg);color:var(--ac);font-weight:600}
-.primary{background:var(--ac);color:#1a1200;font-weight:700}
-.primary:hover{background:#fbbf24}
+.primary{background:var(--brand);color:#fff;font-weight:700}
+.primary:hover{background:var(--brand2)}
 .ghost{border:1px solid var(--bd)}
 #now{flex:none;font:700 20px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.04em;padding:7px 12px;border-radius:10px;background:var(--card);border:1px solid var(--bd);white-space:nowrap}
 #now::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:8px;vertical-align:middle;box-shadow:0 0 0 4px rgba(34,197,94,.18)}
+@media (max-height:500px){#bar{padding:4px 8px}button,.btn{padding:5px 8px}#now{font-size:16px;padding:4px 8px}#wrap{margin-top:4px}}
 @media (max-width:860px){.lbl{display:none}.brand{display:none}button,.btn{padding:8px}.brand .name{display:none}#now{font-size:17px;padding:6px 9px}}
 /* パネル */
 .panel{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:8px 10px 0;padding:10px 14px;background:var(--card);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--shadow);z-index:9}
@@ -62,7 +65,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #empty[hidden]{display:none}
 .hero{max-width:440px;width:100%;text-align:center;padding:32px 28px;border-radius:20px;background:var(--card);border:1px dashed var(--bd);box-shadow:var(--shadow)}
 .hero.drag{border-color:var(--ac);background:var(--acbg)}
-.hero .big{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff}
+.hero .big{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(135deg,var(--brand2),var(--brand));color:#fff}
 .hero .big svg.i{width:34px;height:34px}
 .hero h1{font-size:20px;margin:0 0 6px}
 .hero p{color:var(--mute);margin:0 0 18px}
@@ -81,7 +84,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #guide{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:16px;background:rgba(2,6,23,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 #guide[hidden]{display:none}
 .gcard{width:100%;max-width:480px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
-.gart{height:180px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(14,165,233,.18))}
+.gart{height:180px;display:grid;place-items:center;color:var(--brand2);background:linear-gradient(135deg,color-mix(in srgb,var(--brand2) 20%,transparent),color-mix(in srgb,var(--brand) 8%,transparent))}
+.gart.warn{color:#d97706;background:linear-gradient(135deg,rgba(245,158,11,.22),rgba(239,68,68,.12))}
+.note{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,.12);border:1px solid rgba(217,119,6,.35);color:var(--fg);font-size:13px;line-height:1.6}
+.note svg.i{color:#d97706;margin-top:2px}
+.panel .note{flex-basis:100%;padding:6px 10px;font-size:12px}
 .gart svg{width:260px;height:150px}
 .gbody{padding:18px 22px 8px}
 .gstep{font-size:12px;font-weight:700;color:var(--ac);letter-spacing:.08em}
@@ -105,6 +112,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <symbol id="i-ref" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
   <symbol id="i-hide" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
 </svg>
 <div id="bar">
@@ -161,6 +169,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <label class="field"><input id="lockH" type="checkbox" checked> 目安線ロック(1秒長押しで移動)</label>
   <label class="field"><input id="keepOn" type="checkbox" checked> 画面を消さない</label>
   <label class="field">PDF画質 <select id="pdfQ"><option value="4096">標準</option><option value="6144">高</option><option value="8192">最高(重い)</option></select></label>
+  <div class="note"><svg class="i"><use href="#i-warn"/></svg><div>補助ツールです。必ず紙のダイヤを持参してください。</div></div>
 </div>
 <div id="pBoxOk" class="panel" hidden>この範囲で決定しますか? <button id="boxOk" class="primary">決定</button> <button id="boxNg" class="ghost">やり直し</button></div>
 <div id="wrap">
@@ -174,7 +183,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
         <label class="btn primary"><svg class="i"><use href="#i-open"/></svg>ファイルを選ぶ<input id="file2" type="file" accept="image/*,.pdf,application/pdf" hidden></label>
         <button id="bHelp2" class="ghost"><svg class="i"><use href="#i-help"/></svg>使い方を見る</button>
       </div>
-      <p style="margin:14px 0 0;font-size:12px">ここにドラッグ&ドロップでも開けます。ファイルは端末の中だけで扱われ、外部に送信されません。</p>
+      <p style="margin:14px 0 14px;font-size:12px">ここにドラッグ&ドロップでも開けます。ファイルは端末の中だけで扱われ、外部に送信されません。</p>
+      <div class="note"><svg class="i"><use href="#i-warn"/></svg><div><b>このツールは補助用です。</b>業務では必ず紙のダイヤを持参し、正式なダイヤで確認してください。</div></div>
     </div>
   </div>
   <div id="msg" hidden></div>
@@ -463,6 +473,20 @@ px=LW+(r.width-LW)/2;
 py=TH+vh/2;
 draw();
 }
+// 縦長画面(スマホ縦持ち)では全体表示だと小さすぎるため、高さに合わせて現在時刻付近を表示する
+function focusNow(){
+if(!img)return false;
+const r=cv.getBoundingClientRect();
+const vh=r.height-TH;
+if(ih*Math.min((r.width-getLW())/iw,vh/ih)>vh*0.6)return false;
+zoom=vh/ih;
+const LW=getLW();
+const u=timeU(nowMins());
+px=u!=null?LW+(r.width-LW)*0.35-zoom*u:LW+zoom*iw/2;
+py=TH+vh/2;
+draw();
+return true;
+}
 function zoomAt(x,y,f){
 const nz=Math.min(12,Math.max(0.05,zoom*f));
 px=x-(x-px)*(nz/zoom);
@@ -499,6 +523,7 @@ document.querySelectorAll('.calBtn').forEach(x=>x.classList.toggle('on',+x.datas
 size();
 }
 fit();
+if(!need)focusNow();
 say(need?calMsg():'');
 }
 let renderSeq=0,renderTask=null;
@@ -631,7 +656,10 @@ if(p.x<getLW()||p.y<TH)return;
 cal[calIdx]=toImg(p.u,p.v);
 calIdx=(calIdx===0&&cal[1]==null)?1:-1;
 document.querySelectorAll('.calBtn').forEach(x=>x.classList.toggle('on',+x.dataset.i===calIdx));
-syncUi();save();say(calIdx>=0?calMsg():'');draw();
+syncUi();save();draw();
+if(calIdx>=0)say(calMsg());
+else if(cal[0]!=null&&cal[1]!=null){say('校正しました');setTimeout(()=>{say('');if(!$('pCal').hidden&&calIdx<0)togglePanel('bCal','pCal');},900);}
+else say('');
 return;
 }
 if(stMode && pts.size===1){
@@ -744,12 +772,14 @@ if(window.ResizeObserver)new ResizeObserver(()=>size()).observe($('wrap'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',size);
 // 使い方ガイド(初回のみ自動表示、「使い方」ボタンでいつでも開ける)
 const ART={
-open:'<svg viewBox="0 0 260 150"><rect x="70" y="20" width="120" height="110" rx="12" fill="#fff" stroke="#f59e0b" stroke-width="3"/><path d="M90 50h80M90 70h80M90 90h50" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round"/><circle cx="185" cy="115" r="24" fill="#f59e0b"/><path d="M185 104v22M174 115h22" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>',
+warn:'<svg viewBox="0 0 260 150"><path d="M130 18 222 132H38z" fill="#fff" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><path d="M130 58v38" stroke="currentColor" stroke-width="10" stroke-linecap="round"/><circle cx="130" cy="114" r="6" fill="currentColor"/></svg>',
+open:'<svg viewBox="0 0 260 150"><rect x="70" y="20" width="120" height="110" rx="12" fill="#fff" stroke="currentColor" stroke-width="3"/><path d="M90 50h80M90 70h80M90 90h50" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round"/><circle cx="185" cy="115" r="24" fill="currentColor"/><path d="M185 104v22M174 115h22" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>',
 cal:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><path d="M60 20v110M110 20v110M160 20v110M210 20v110" stroke="#e2e8f0" stroke-width="2"/><path d="M60 22v106M210 22v106" stroke="#e8590c" stroke-width="3" stroke-dasharray="7 5"/><path d="M128 22v106" stroke="#16a34a" stroke-width="4"/><rect x="104" y="6" width="48" height="20" rx="6" fill="#16a34a"/><text x="128" y="20" font-size="12" font-weight="700" fill="#fff" text-anchor="middle" font-family="monospace">08:24</text><circle cx="60" cy="88" r="13" fill="rgba(232,89,12,.2)" stroke="#e8590c" stroke-width="2"/><circle cx="210" cy="88" r="13" fill="rgba(232,89,12,.2)" stroke="#e8590c" stroke-width="2"/><text x="60" y="146" font-size="11" fill="#e8590c" text-anchor="middle">6:00</text><text x="210" y="146" font-size="11" fill="#e8590c" text-anchor="middle">22:00</text></svg>',
 st:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><rect x="28" y="28" width="46" height="94" rx="6" fill="rgba(147,51,234,.15)" stroke="#9333ea" stroke-width="2.5"/><path d="M38 45h26M38 65h26M38 85h26M38 105h26" stroke="#64748b" stroke-width="5" stroke-linecap="round"/><path d="M90 120 130 30M120 120 160 30M150 120 190 30M180 120 220 30" stroke="#1f4e9e" stroke-width="2"/></svg>',
-nav:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><path d="M20 82h220" stroke="#1d6bf3" stroke-width="3"/><circle cx="38" cy="82" r="8" fill="#1d6bf3"/><circle cx="118" cy="60" r="14" fill="rgba(245,158,11,.25)" stroke="#f59e0b" stroke-width="2"/><circle cx="160" cy="100" r="14" fill="rgba(245,158,11,.25)" stroke="#f59e0b" stroke-width="2"/><path d="M106 48 96 38M172 112l10 10" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/></svg>'
+nav:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><path d="M20 82h220" stroke="#1d6bf3" stroke-width="3"/><circle cx="38" cy="82" r="8" fill="#1d6bf3"/><circle cx="118" cy="60" r="14" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="160" cy="100" r="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M106 48 96 38M172 112l10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
 };
 const STEPS=[
+{a:'warn',t:'ご利用の前に',d:'このツールはダイヤを見やすくするための補助ツールです。表示のずれや端末の電池切れも起こり得るため、業務では必ず紙のダイヤを持参し、正式なダイヤで確認してください。',n:'確認しました'},
 {a:'open',t:'ダイヤを開く',d:'「開く」からダイヤグラムの写真かPDFを選びます。次回からは前回のファイルが自動で開きます。'},
 {a:'cal',t:'時刻を2か所合わせる',d:'「時刻校正」で、例えば6:00と22:00の縦線を順にタップします。合わせると、今の時刻の位置に緑の線が出て自動で動きます。'},
 {a:'st',t:'駅名を左端に固定する',d:'「駅名固定」で駅名の縦列を指で囲うと、横にスクロールしても駅名がずっと見えます。'},
@@ -758,10 +788,10 @@ const STEPS=[
 let gi=0;
 function showGuide(i){
 gi=i;const st=STEPS[i];
-$('gArt').innerHTML=ART[st.a];$('gStep').textContent='STEP '+(i+1)+' / '+STEPS.length;
+$('gArt').innerHTML=ART[st.a];$('gArt').classList.toggle('warn',st.a==='warn');$('gStep').textContent='STEP '+(i+1)+' / '+STEPS.length;
 $('gTitle').textContent=st.t;$('gText').textContent=st.d;
 $('gDots').innerHTML=STEPS.map((_,k)=>'<i class="'+(k===i?'on':'')+'"></i>').join('');
-$('gBack').hidden=i===0;$('gNext').textContent=i===STEPS.length-1?'はじめる':'次へ';
+$('gBack').hidden=i===0;$('gSkip').hidden=i===0;$('gNext').textContent=st.n||(i===STEPS.length-1?'はじめる':'次へ');
 $('guide').hidden=false;
 }
 function closeGuide(){$('guide').hidden=true;store.set('guided',1);}
