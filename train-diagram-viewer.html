@@ -5,88 +5,200 @@
 <title>鉄道ダイヤビューア</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
-:root{--bg:#f4f5f7;--fg:#1c1e21;--bar:#fff;--bd:#d0d4da;--ac:#1a73e8;--cv:#e9ebee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8eaed;--bar:#1f2226;--bd:#3a3f46;--ac:#8ab4f8;--cv:#0f1113}}
-:root[data-theme="dark"]{--bg:#15171a;--fg:#e8eaed;--bar:#1f2226;--bd:#3a3f46;--ac:#8ab4f8;--cv:#0f1113}
+:root{
+  --bg:#eef1f6;--fg:#0f172a;--mute:#5b6577;--bar:rgba(255,255,255,.86);--card:#ffffff;--bd:#d5dbe5;
+  --ac:#f59e0b;--ac2:#0ea5e9;--acbg:rgba(245,158,11,.14);--cv:#e3e8f0;--grid:rgba(15,23,42,.05);
+  --shadow:0 10px 30px rgba(15,23,42,.12);--r:12px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b1020;--fg:#e6eaf2;--mute:#8a94a8;--bar:rgba(17,23,40,.86);--card:#151c30;--bd:#27314a;
+  --acbg:rgba(245,158,11,.16);--cv:#070b16;--grid:rgba(255,255,255,.035);--shadow:0 12px 36px rgba(0,0,0,.45);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--fg:#e6eaf2;--mute:#8a94a8;--bar:rgba(17,23,40,.86);--card:#151c30;--bd:#27314a;--acbg:rgba(245,158,11,.16);--cv:#070b16;--grid:rgba(255,255,255,.035);--shadow:0 12px 36px rgba(0,0,0,.45);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
-body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
-#bar,.panel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;background:var(--bar);border-bottom:1px solid var(--bd);z-index:10}
-.panel[hidden],#pdfbar[hidden]{display:none}
-button,.btn{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;cursor:pointer;user-select:none;touch-action:manipulation}
-button:active,.btn:active{opacity:0.7}
-button.on{border-color:var(--ac);background:rgba(26,115,232,0.12);color:var(--ac);font-weight:600}
-input[type=time],input[type=number]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 8px}
-input[type=range]{width:140px;height:28px;vertical-align:middle}
-#now{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;font-size:18px}
-#wrap{flex:1;position:relative;min-height:0;background:var(--cv);overflow:hidden}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* ツールバー */
+#bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--bar);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--bd);z-index:10}
+.tools{display:flex;align-items:center;gap:6px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent)}
+.tools::-webkit-scrollbar{display:none}
+.brand{display:flex;align-items:center;gap:8px;padding-right:6px;margin-right:2px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.logo{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff}
+.logo svg.i{width:18px;height:18px;stroke-width:2.4}
+.grp{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--grid);border:1px solid var(--bd)}
+.sep{width:1px;height:24px;background:var(--bd);margin:0 2px;flex:none}
+button,.btn{font:inherit;font-size:13px;color:var(--fg);background:transparent;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;user-select:none;touch-action:manipulation;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background .15s,color .15s}
+button:hover,.btn:hover{background:var(--grid)}
+button:active,.btn:active{transform:scale(.97)}
+button.on{background:var(--acbg);color:var(--ac);font-weight:600}
+.primary{background:var(--ac);color:#1a1200;font-weight:700}
+.primary:hover{background:#fbbf24}
+.ghost{border:1px solid var(--bd)}
+#now{flex:none;font:700 20px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.04em;padding:7px 12px;border-radius:10px;background:var(--card);border:1px solid var(--bd);white-space:nowrap}
+#now::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:8px;vertical-align:middle;box-shadow:0 0 0 4px rgba(34,197,94,.18)}
+@media (max-width:860px){.lbl{display:none}.brand{display:none}button,.btn{padding:8px}.brand .name{display:none}#now{font-size:17px;padding:6px 9px}}
+/* パネル */
+.panel{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:8px 10px 0;padding:10px 14px;background:var(--card);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--shadow);z-index:9}
+.panel[hidden],#pdfbar[hidden],button[hidden]{display:none}
+.panel .ttl{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--ac)}
+.panel small{color:var(--mute);flex-basis:100%}
+.panel .ghost{font-size:13px}
+.field{display:inline-flex;align-items:center;gap:6px}
+.chip{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--grid);color:var(--mute)}
+.chip.ok{background:rgba(34,197,94,.15);color:#16a34a}
+input[type=time],input[type=number],select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:5px 8px}
+input[type=range]{width:140px;accent-color:var(--ac)}
+input[type=checkbox]{accent-color:var(--ac);width:16px;height:16px;vertical-align:middle}
+input[type=color]{width:36px;height:28px;padding:0;border:1px solid var(--bd);border-radius:6px;background:none}
+/* キャンバス */
+#wrap{flex:1;position:relative;min-height:0;margin-top:8px;background:var(--cv);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;overflow:hidden}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#msg{position:absolute;left:50%;top:48px;transform:translateX(-50%);max-width:90%;padding:10px 14px;border-radius:10px;background:var(--bar);border:1px solid var(--bd);box-shadow:0 4px 12px rgba(0,0,0,0.15);pointer-events:none;z-index:5;text-align:center}
+#msg{position:absolute;left:50%;top:52px;transform:translateX(-50%);max-width:90%;padding:10px 16px;border-radius:99px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--shadow);pointer-events:none;z-index:5;text-align:center;font-weight:600}
 #msg[hidden]{display:none}
-#pdfbar{position:fixed;right:8px;bottom:8px;padding:4px 6px;gap:4px;border:1px solid var(--bd);border-radius:10px;font-size:13px;opacity:.92}
-#pdfbar button{padding:4px 9px}
-#pBoxOk{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);border:1px solid var(--bd);border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.2);z-index:25}
-#showUi{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:30}
+#empty{position:absolute;inset:0;display:grid;place-items:center;z-index:4;padding:20px}
+#empty[hidden]{display:none}
+.hero{max-width:440px;width:100%;text-align:center;padding:32px 28px;border-radius:20px;background:var(--card);border:1px dashed var(--bd);box-shadow:var(--shadow)}
+.hero.drag{border-color:var(--ac);background:var(--acbg)}
+.hero .big{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff}
+.hero .big svg.i{width:34px;height:34px}
+.hero h1{font-size:20px;margin:0 0 6px}
+.hero p{color:var(--mute);margin:0 0 18px}
+.hero .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.hero .btn,.hero button{padding:10px 16px;font-size:14px}
+#pdfbar{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);margin:0;padding:4px;gap:2px;border-radius:12px;font-size:13px}
+#pdfbar input{width:46px;text-align:center}
+#pBoxOk{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);margin:0;z-index:25;font-weight:600}
+#showUi{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:30;background:var(--card);border:1px solid var(--bd);box-shadow:var(--shadow);font-weight:700}
 #showUi[hidden]{display:none}
 .hideUi #bar,.hideUi #pCal,.hideUi #pFix,.hideUi #pSt,.hideUi #pSet{display:none!important}
+.hideUi #wrap{margin-top:0}
 #endOv{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:18px}
 #endOv[hidden]{display:none}
-select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px}
-input[type=color]{width:40px;height:32px;padding:0;border:1px solid var(--bd);background:none}
+/* 使い方ガイド */
+#guide{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:16px;background:rgba(2,6,23,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#guide[hidden]{display:none}
+.gcard{width:100%;max-width:480px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.gart{height:180px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(14,165,233,.18))}
+.gart svg{width:260px;height:150px}
+.gbody{padding:18px 22px 8px}
+.gstep{font-size:12px;font-weight:700;color:var(--ac);letter-spacing:.08em}
+.gbody h2{margin:4px 0 8px;font-size:19px}
+.gbody p{margin:0;color:var(--mute);min-height:66px}
+.gfoot{display:flex;align-items:center;gap:8px;padding:12px 16px 16px}
+.dots{display:flex;gap:6px;margin-right:auto;padding-left:6px}
+.dots i{width:8px;height:8px;border-radius:99px;background:var(--bd);transition:all .2s}
+.dots i.on{width:22px;background:var(--ac)}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-train" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l-2-4M15 21l2-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-st" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="1.5"/><path d="M14 7h7M14 12h7M14 17h7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-tilt" viewBox="0 0 24 24"><path d="M4 20 20 4M4 20h16M8 20a8 8 0 0 0-1-4"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-ref" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+</svg>
 <div id="bar">
-  <label class="btn">📂 開く<input id="file" type="file" accept="image/*,.pdf,application/pdf" hidden></label>
-  <button id="bSt">🚉 駅名欄を囲う</button>
-  <button id="bCal">🕒 時刻校正</button>
-  <button id="bFix">📐 傾き・縮尺</button>
-  <button id="bFit">全体表示</button>
-  <button id="bSet">⚙ 設定</button>
-  <button id="bRef">🔄 更新</button>
-  <button id="bHide">▲ 隠す</button>
-  <button id="bEnd">終了</button>
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-train"/></svg></span><span class="name">鉄道ダイヤビューア</span></div>
+  <div class="tools">
+  <label class="btn primary" title="ダイヤの写真やPDFを開く"><svg class="i"><use href="#i-open"/></svg><span class="lbl">開く</span><input id="file" type="file" accept="image/*,.pdf,application/pdf" hidden></label>
+  <div class="grp">
+    <button id="bCal" title="時刻校正"><svg class="i"><use href="#i-clock"/></svg><span class="lbl">時刻校正</span></button>
+    <button id="bSt" title="駅名欄を固定"><svg class="i"><use href="#i-st"/></svg><span class="lbl">駅名固定</span></button>
+    <button id="bFix" title="傾き・縮尺"><svg class="i"><use href="#i-tilt"/></svg><span class="lbl">傾き・縮尺</span></button>
+  </div>
+  <div class="grp">
+    <button id="bFit" title="全体表示"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">全体</span></button>
+    <button id="bRef" title="現在時刻を更新"><svg class="i"><use href="#i-ref"/></svg><span class="lbl">更新</span></button>
+    <button id="bSet" title="設定"><svg class="i"><use href="#i-gear"/></svg><span class="lbl">設定</span></button>
+    <button id="bHelp" title="使い方"><svg class="i"><use href="#i-help"/></svg><span class="lbl">使い方</span></button>
+  </div>
+  <button id="bHide" title="ツールバーを隠す"><svg class="i"><use href="#i-hide"/></svg></button>
+  <button id="bEnd" title="終了"><svg class="i"><use href="#i-power"/></svg></button>
+  </div>
   <span id="now"></span>
 </div>
 
 <div id="pdfbar" class="panel" hidden>
-  <button id="pgPrev">◀</button> <input id="pg" type="number" min="1" value="1" style="width:46px;text-align:center"> / <span id="pgN">1</span> <button id="pgNext">▶</button>
+  <button id="pgPrev">◀</button> <input id="pg" type="number" min="1" value="1"> / <span id="pgN">1</span> <button id="pgNext">▶</button>
 </div>
 
 <div id="pSt" class="panel" hidden>
-  <button id="stSel" class="on">範囲をドラッグして囲う</button>
-  <button id="stClear">駅名固定を解除</button>
-  <small>ダイヤ上の「駅名が並んでいる縦列」を指やマウスで四角く囲うと、左端に固定表示されます。</small>
+  <span class="ttl"><svg class="i"><use href="#i-st"/></svg>駅名固定</span>
+  <button id="stSel" class="on ghost">範囲をドラッグして囲う</button>
+  <button id="stClear" class="ghost">固定を解除</button>
+  <small>ダイヤ左端の「駅名が並んでいる縦列」を四角く囲うと、横にスクロールしても駅名が左端に残ります。</small>
 </div>
 
 <div id="pCal" class="panel" hidden>
-  <div>基準1 <input id="t0" type="time" value="06:00"> <button data-i="0" class="calBtn">位置を指定</button> <span id="s0">未設定</span></div>
-  <div>基準2 <input id="t1" type="time" value="22:00"> <button data-i="1" class="calBtn">位置を指定</button> <span id="s1">未設定</span></div>
-  <small>「位置を指定」を押した後、ダイヤの時刻線の上をタップしてください。</small>
+  <span class="ttl"><svg class="i"><use href="#i-clock"/></svg>時刻校正</span>
+  <span class="field">基準1 <input id="t0" type="time" value="06:00"> <button data-i="0" class="calBtn ghost">位置を指定</button> <span id="s0" class="chip">未設定</span></span>
+  <span class="field">基準2 <input id="t1" type="time" value="22:00"> <button data-i="1" class="calBtn ghost">位置を指定</button> <span id="s1" class="chip">未設定</span></span>
+  <small>なるべく離れた2本の時刻線を選ぶと精度が上がります。「位置を指定」を押してから、ダイヤ上のその時刻の縦線をタップしてください。</small>
 </div>
 
 <div id="pFix" class="panel" hidden>
-  <label>傾き <input id="rot" type="range" min="-5" max="5" step="0.05" value="0"> <span id="rv">0.00°</span></label>
-  <label>横倍率 <input id="sx" type="range" min="0.7" max="1.3" step="0.005" value="1"> <span id="xv">1.000</span></label>
-  <label>縦倍率 <input id="sy" type="range" min="0.7" max="1.3" step="0.005" value="1"> <span id="yv">1.000</span></label>
-  <button id="fixReset">リセット</button>
+  <span class="ttl"><svg class="i"><use href="#i-tilt"/></svg>傾き・縮尺</span>
+  <label class="field">傾き <input id="rot" type="range" min="-5" max="5" step="0.05" value="0"> <span id="rv" class="chip">0.00°</span></label>
+  <label class="field">横倍率 <input id="sx" type="range" min="0.7" max="1.3" step="0.005" value="1"> <span id="xv" class="chip">1.000</span></label>
+  <label class="field">縦倍率 <input id="sy" type="range" min="0.7" max="1.3" step="0.005" value="1"> <span id="yv" class="chip">1.000</span></label>
+  <button id="fixReset" class="ghost">リセット</button>
 </div>
 
 <div id="pSet" class="panel" hidden>
-  <label>時刻線(縦)の色 <input id="colV" type="color" value="#16a34a"></label>
-  <label>目安線(横)の色 <input id="colH" type="color" value="#1d6bf3"></label>
-  <label><input id="lockH" type="checkbox" checked> 目安線ロック(1秒長押しで移動)</label>
-  <label><input id="keepOn" type="checkbox" checked> 画面を消さない</label>
-  <label>PDF画質 <select id="pdfQ"><option value="4096">標準</option><option value="6144">高</option><option value="8192">最高(重い)</option></select></label>
+  <span class="ttl"><svg class="i"><use href="#i-gear"/></svg>設定</span>
+  <label class="field">現在時刻線 <input id="colV" type="color" value="#16a34a"></label>
+  <label class="field">目安線 <input id="colH" type="color" value="#1d6bf3"></label>
+  <label class="field"><input id="lockH" type="checkbox" checked> 目安線ロック(1秒長押しで移動)</label>
+  <label class="field"><input id="keepOn" type="checkbox" checked> 画面を消さない</label>
+  <label class="field">PDF画質 <select id="pdfQ"><option value="4096">標準</option><option value="6144">高</option><option value="8192">最高(重い)</option></select></label>
 </div>
-<div id="pBoxOk" class="panel" hidden>この範囲で決定しますか? <button id="boxOk">決定</button> <button id="boxNg">やり直し</button></div>
+<div id="pBoxOk" class="panel" hidden>この範囲で決定しますか? <button id="boxOk" class="primary">決定</button> <button id="boxNg" class="ghost">やり直し</button></div>
 <div id="wrap">
   <canvas id="cv"></canvas>
-  <div id="msg">「📂 開く」から、ダイヤの写真かPDFを選んでください。</div>
+  <div id="empty">
+    <div class="hero" id="drop">
+      <div class="big"><svg class="i"><use href="#i-train"/></svg></div>
+      <h1>ダイヤを開きましょう</h1>
+      <p>ダイヤグラムの写真かPDFを選ぶと、<br>今の時刻の位置に線を引いて表示します。</p>
+      <div class="row">
+        <label class="btn primary"><svg class="i"><use href="#i-open"/></svg>ファイルを選ぶ<input id="file2" type="file" accept="image/*,.pdf,application/pdf" hidden></label>
+        <button id="bHelp2" class="ghost"><svg class="i"><use href="#i-help"/></svg>使い方を見る</button>
+      </div>
+      <p style="margin:14px 0 0;font-size:12px">ここにドラッグ&ドロップでも開けます。ファイルは端末の中だけで扱われ、外部に送信されません。</p>
+    </div>
+  </div>
+  <div id="msg" hidden></div>
 </div>
 
-<button id="showUi" hidden>▼ 設定 <span id="nowMini"></span></button>
-<div id="endOv" hidden><div>終了しました。このタブを閉じてください。</div><button id="endBack">再開</button></div>
+<button id="showUi" hidden><svg class="i" style="transform:rotate(180deg)"><use href="#i-hide"/></svg> <span id="nowMini"></span></button>
+<div id="endOv" hidden><div>終了しました。このタブを閉じてください。</div><button id="endBack" class="primary">再開</button></div>
+
+<div id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="gTitle">
+  <div class="gcard">
+    <div class="gart" id="gArt"></div>
+    <div class="gbody">
+      <div class="gstep" id="gStep"></div>
+      <h2 id="gTitle"></h2>
+      <p id="gText"></p>
+    </div>
+    <div class="gfoot">
+      <div class="dots" id="gDots"></div>
+      <button id="gSkip">スキップ</button>
+      <button id="gBack" class="ghost">戻る</button>
+      <button id="gNext" class="primary">次へ</button>
+    </div>
+  </div>
+</div>
 <script>
 (()=>{
 // PDF.js は PDFを開く時だけ読み込む(画像だけ使う時・オフライン時に起動を遅らせない)
@@ -187,7 +299,7 @@ function getLW(){
 function size(){
   const r=cv.getBoundingClientRect();
   const s=getComputedStyle(document.documentElement);
-  C={bg:s.getPropertyValue('--bar').trim(),fg:s.getPropertyValue('--fg').trim(),bd:s.getPropertyValue('--bd').trim()};
+  C={bg:s.getPropertyValue('--card').trim(),fg:s.getPropertyValue('--fg').trim(),mute:s.getPropertyValue('--mute').trim(),bd:s.getPropertyValue('--bd').trim()};
   dpr=Math.min(window.devicePixelRatio||1,2);
   cv.width=Math.round(r.width*dpr);
   cv.height=Math.round(r.height*dpr);
@@ -287,7 +399,7 @@ function draw(){
 
 function rulers(W,H,LW,u,curM){
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.font='16px system-ui,sans-serif';
+  ctx.font='600 13px system-ui,sans-serif';
   ctx.textBaseline='middle';
 
   ctx.fillStyle=C.bg;
@@ -300,7 +412,7 @@ function rulers(W,H,LW,u,curM){
     line(LW,0,LW,H);
     ctx.fillStyle=C.fg;
     ctx.textAlign='center';
-    ctx.fillText('駅名(固定)',LW/2,TH/2);
+    ctx.fillStyle=C.mute;ctx.fillText('駅名',LW/2,TH/2);
   }
 
   ctx.save();
@@ -308,14 +420,14 @@ function rulers(W,H,LW,u,curM){
   const ci=calInfo();
 
   if(!ci){
-    ctx.fillStyle=C.fg;ctx.textAlign='left';
+    ctx.fillStyle=C.mute;ctx.textAlign='left';
     ctx.fillText('「時刻校正」で2箇所の時刻線を指定すると現在時刻線が出ます',LW+10,TH/2);
   }else{
     const {a:c0,k,t0}=ci;
     const a=t0+((LW-px)/zoom-c0)/k,b=t0+((W-px)/zoom-c0)/k;
     const lo=Math.min(a,b),hi=Math.max(a,b);
     const step=[1,2,5,10,15,30,60,120,240].find(s=>s*Math.abs(k)*zoom>=64)||240;
-    ctx.fillStyle=C.fg;ctx.strokeStyle=C.fg;ctx.textAlign='center';
+    ctx.fillStyle=C.mute;ctx.strokeStyle=C.bd;ctx.lineWidth=1.5;ctx.textAlign='center';
     for(let m=Math.ceil(lo/step)*step;m<=hi;m+=step){
       const x=px+zoom*(c0+(m-t0)*k);
       line(x,TH-7,x,TH);
@@ -328,10 +440,12 @@ function rulers(W,H,LW,u,curM){
       ctx.beginPath();ctx.moveTo(x-7,TH-10);ctx.lineTo(x+7,TH-10);ctx.lineTo(x,TH);ctx.fill();
       const hh=String(Math.floor(curM/60)).padStart(2,'0');
       const mi=String(Math.floor(curM%60)).padStart(2,'0');
-ctx.fillRect(x-32,2,64,TH-14);
+ctx.beginPath();
+if(ctx.roundRect)ctx.roundRect(x-34,3,68,TH-15,8);else ctx.rect(x-34,3,68,TH-15);
+ctx.fill();
 ctx.fillStyle='#fff';
-ctx.font='bold 17px system-ui,sans-serif';
-ctx.fillText(hh+':'+mi,x,2+(TH-14)/2);
+ctx.font='700 16px ui-monospace,Menlo,monospace';
+ctx.fillText(hh+':'+mi,x,3+(TH-15)/2);
 }
 }
 ctx.restore();
@@ -361,10 +475,11 @@ $('rot').value=rot;$('sx').value=sx;$('sy').value=sy;
 $('rv').textContent=rot.toFixed(2)+'°';
 $('xv').textContent=sx.toFixed(3);
 $('yv').textContent=sy.toFixed(3);
-[0,1].forEach(i=>$('s'+i).textContent=cal[i]==null?'未設定':'設定済み');
+[0,1].forEach(i=>{$('s'+i).textContent=cal[i]==null?'未設定':'設定済み';$('s'+i).classList.toggle('ok',cal[i]!=null);});
 }
 function setImg(im){
 img=im;iw=im.naturalWidth||im.width;ih=im.naturalHeight||im.height;
+$('empty').hidden=true;
 const s=store.get('s_'+sig,null);
 rot=s?s.rot:0;sx=s?s.sx:1;sy=s?s.sy:1;
 // 旧形式(表示座標のu値)は画像座標に変換して引き継ぐ
@@ -417,13 +532,16 @@ if(my!==renderSeq||(err&&err.name==='RenderingCancelledException'))return;
 say('PDFのページ描画エラー: '+err.message+'(画質を下げてお試しください)');
 }
 }
-$('file').addEventListener('change',e=>{
-const f=e.target.files[0];
-e.target.value='';
+function pick(f){
 if(!f)return;
 idbSet('last',f);store.set('lastMeta',{name:f.name,page:1});
 openFile(f,1);
-});
+}
+['file','file2'].forEach(id=>$(id).addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';pick(f);}));
+// ドラッグ&ドロップで開く
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();$('drop').classList.add('drag');}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();$('drop').classList.remove('drag');}));
+document.addEventListener('drop',e=>pick(e.dataTransfer&&e.dataTransfer.files[0]));
 async function openFile(f,page){
 const baseSig=f.name+'_'+f.size;
 const isPdf=f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf');
@@ -624,6 +742,35 @@ $('endBack').addEventListener('click',()=>{ended=false;$('endOv').hidden=true;la
 window.addEventListener('resize',size);
 if(window.ResizeObserver)new ResizeObserver(()=>size()).observe($('wrap'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',size);
+// 使い方ガイド(初回のみ自動表示、「使い方」ボタンでいつでも開ける)
+const ART={
+open:'<svg viewBox="0 0 260 150"><rect x="70" y="20" width="120" height="110" rx="12" fill="#fff" stroke="#f59e0b" stroke-width="3"/><path d="M90 50h80M90 70h80M90 90h50" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round"/><circle cx="185" cy="115" r="24" fill="#f59e0b"/><path d="M185 104v22M174 115h22" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>',
+cal:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><path d="M60 20v110M110 20v110M160 20v110M210 20v110" stroke="#e2e8f0" stroke-width="2"/><path d="M60 22v106M210 22v106" stroke="#e8590c" stroke-width="3" stroke-dasharray="7 5"/><path d="M128 22v106" stroke="#16a34a" stroke-width="4"/><rect x="104" y="6" width="48" height="20" rx="6" fill="#16a34a"/><text x="128" y="20" font-size="12" font-weight="700" fill="#fff" text-anchor="middle" font-family="monospace">08:24</text><circle cx="60" cy="88" r="13" fill="rgba(232,89,12,.2)" stroke="#e8590c" stroke-width="2"/><circle cx="210" cy="88" r="13" fill="rgba(232,89,12,.2)" stroke="#e8590c" stroke-width="2"/><text x="60" y="146" font-size="11" fill="#e8590c" text-anchor="middle">6:00</text><text x="210" y="146" font-size="11" fill="#e8590c" text-anchor="middle">22:00</text></svg>',
+st:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><rect x="28" y="28" width="46" height="94" rx="6" fill="rgba(147,51,234,.15)" stroke="#9333ea" stroke-width="2.5"/><path d="M38 45h26M38 65h26M38 85h26M38 105h26" stroke="#64748b" stroke-width="5" stroke-linecap="round"/><path d="M90 120 130 30M120 120 160 30M150 120 190 30M180 120 220 30" stroke="#1f4e9e" stroke-width="2"/></svg>',
+nav:'<svg viewBox="0 0 260 150"><rect x="20" y="20" width="220" height="110" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><path d="M20 82h220" stroke="#1d6bf3" stroke-width="3"/><circle cx="38" cy="82" r="8" fill="#1d6bf3"/><circle cx="118" cy="60" r="14" fill="rgba(245,158,11,.25)" stroke="#f59e0b" stroke-width="2"/><circle cx="160" cy="100" r="14" fill="rgba(245,158,11,.25)" stroke="#f59e0b" stroke-width="2"/><path d="M106 48 96 38M172 112l10 10" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/></svg>'
+};
+const STEPS=[
+{a:'open',t:'ダイヤを開く',d:'「開く」からダイヤグラムの写真かPDFを選びます。次回からは前回のファイルが自動で開きます。'},
+{a:'cal',t:'時刻を2か所合わせる',d:'「時刻校正」で、例えば6:00と22:00の縦線を順にタップします。合わせると、今の時刻の位置に緑の線が出て自動で動きます。'},
+{a:'st',t:'駅名を左端に固定する',d:'「駅名固定」で駅名の縦列を指で囲うと、横にスクロールしても駅名がずっと見えます。'},
+{a:'nav',t:'見たい所を拡大する',d:'ドラッグで移動、ピンチ(PCはホイール)で拡大します。青い目安線は長押しで上下に動かせるので、乗っている駅に合わせておくと便利です。'}
+];
+let gi=0;
+function showGuide(i){
+gi=i;const st=STEPS[i];
+$('gArt').innerHTML=ART[st.a];$('gStep').textContent='STEP '+(i+1)+' / '+STEPS.length;
+$('gTitle').textContent=st.t;$('gText').textContent=st.d;
+$('gDots').innerHTML=STEPS.map((_,k)=>'<i class="'+(k===i?'on':'')+'"></i>').join('');
+$('gBack').hidden=i===0;$('gNext').textContent=i===STEPS.length-1?'はじめる':'次へ';
+$('guide').hidden=false;
+}
+function closeGuide(){$('guide').hidden=true;store.set('guided',1);}
+$('gNext').addEventListener('click',()=>gi<STEPS.length-1?showGuide(gi+1):closeGuide());
+$('gBack').addEventListener('click',()=>showGuide(Math.max(0,gi-1)));
+$('gSkip').addEventListener('click',closeGuide);
+$('guide').addEventListener('click',e=>{if(e.target===$('guide'))closeGuide();});
+['bHelp','bHelp2'].forEach(id=>$(id).addEventListener('click',()=>showGuide(0)));
+if(!store.get('guided',0))showGuide(0);
 loadG();wakeOn();
 size();
 restoreLast();
